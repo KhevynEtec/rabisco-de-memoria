@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Rabisco de Memória</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Bagel+Fat+One&family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,600;12..96,800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+  <div id="avisos" role="status" aria-live="polite"></div>
+
+  <!-- INÍCIO -->
+  <section id="tela-inicio" class="tela">
+    <div class="inicio-palco">
+      <header class="inicio-topo">
+        <svg id="logo-grande" class="logo-rabisco" viewBox="0 0 220 110" aria-hidden="true"></svg>
+        <h1 class="titulo-riso" data-texto="Rabisco de Memória">Rabisco de Memória</h1>
+        <p class="lead">Uma foto aparece, some, e cada um redesenha de memória o pedaço que caiu na sua faixa.</p>
+      </header>
+
+      <form id="form-inicio" class="ficha ficha-inicio" autocomplete="off">
+        <label class="campo">
+          <span>Seu nome</span>
+          <input id="in-nome" maxlength="16" required placeholder="Como te chamam?">
+        </label>
+        <fieldset class="tintas">
+          <legend>Sua tinta</legend>
+          <div class="tintas-lista" id="tintas-inicio"></div>
+        </fieldset>
+        <button id="bt-criar" class="bt bt-principal" type="submit">Criar sala</button>
+        <div class="entrar-linha">
+          <label class="campo campo-codigo">
+            <span>Código da sala</span>
+            <input id="in-codigo" maxlength="4" placeholder="ABCD" autocapitalize="characters" spellcheck="false">
+          </label>
+          <button id="bt-entrar" class="bt" type="button">Entrar com código</button>
+        </div>
+        <p class="erro" id="erro-inicio" role="alert"></p>
+      </form>
+
+      <div class="recorte recorte-como" aria-label="Como se joga">
+        <ol>
+          <li><b>Olha.</b> A foto aparece por alguns segundos.</li>
+          <li><b>Lembra.</b> Ela some e cada um desenha a sua faixa.</li>
+          <li><b>Compara.</b> As faixas se juntam ao lado da foto.</li>
+        </ol>
+      </div>
+    </div>
+  </section>
+
+  <!-- LOBBY -->
+  <section id="tela-lobby" class="tela" hidden>
+    <header class="topo">
+      <svg class="logo-rabisco logo-mini" viewBox="0 0 220 110" aria-hidden="true"></svg>
+      <span class="topo-titulo">Lobby</span>
+      <span class="topo-espaco"></span>
+      <button class="bt bt-pequeno bt-sair" type="button">Sair</button>
+    </header>
+    <div class="lobby-mesa">
+      <div class="ficha ficha-codigo">
+        <span class="rotulo">Código da sala</span>
+        <strong id="lobby-codigo" class="codigo-grande">----</strong>
+        <button id="bt-copiar" class="bt" type="button">Copiar link de convite</button>
+        <p id="lobby-vazio" class="dica"></p>
+      </div>
+
+      <div class="ficha ficha-jogadores">
+        <span class="rotulo">Jogadores <span id="lobby-contagem"></span></span>
+        <ul id="lobby-jogadores" class="lista-jogadores"></ul>
+      </div>
+
+      <div id="lobby-config" class="config-mesa"></div>
+
+      <div class="ficha ficha-comecar">
+        <p class="placa-regra">Sem print, sem foto do monitor.</p>
+        <button id="bt-comecar" class="bt bt-principal" type="button">Começar partida</button>
+        <p id="lobby-espera" class="dica"></p>
+      </div>
+    </div>
+  </section>
+
+  <!-- JOGO -->
+  <section id="tela-jogo" class="tela" hidden>
+    <header class="topo">
+      <svg class="logo-rabisco logo-mini" viewBox="0 0 220 110" aria-hidden="true"></svg>
+      <span id="rodada-info" class="topo-titulo">Rodada 1 de 5</span>
+      <span id="rodada-pontos" class="rodada-pontos" aria-hidden="true"></span>
+      <span class="topo-espaco"></span>
+      <span id="tema-info" class="tema-info"></span>
+      <button id="bt-lado" class="bt bt-pequeno" type="button" title="Trocar o estojo de lado">Estojo à direita</button>
+      <button class="bt bt-pequeno bt-sair" type="button">Sair</button>
+    </header>
+
+    <aside id="estojo" aria-label="Estojo de ferramentas">
+      <div id="estojo-ferramentas">
+        <div class="grupo-ferramentas" role="toolbar" aria-label="Ferramentas">
+          <button class="ferramenta" data-ferramenta="pincel" aria-label="Pincel (B)" title="Pincel (B)"></button>
+          <button class="ferramenta" data-ferramenta="lapis" aria-label="Lápis (P)" title="Lápis (P)"></button>
+          <button class="ferramenta" data-ferramenta="balde" aria-label="Balde de tinta (G)" title="Balde de tinta (G)"></button>
+          <button class="ferramenta" data-ferramenta="borracha" aria-label="Borracha (E)" title="Borracha (E)"></button>
+          <button class="ferramenta" data-ferramenta="contagotas" aria-label="Conta-gotas (I ou Alt)" title="Conta-gotas (I ou Alt)"></button>
+        </div>
+
+        <div class="secao" id="secao-formatos">
+          <span class="rotulo-secao">Formato</span>
+          <div class="formatos" id="formatos" role="radiogroup" aria-label="Formato do pincel"></div>
+        </div>
+
+        <div class="secao" id="secao-ajustes">
+          <label class="ajuste" id="aj-tamanho"><span>Tamanho <output>12</output></span><input type="range" min="1" max="120" value="12"></label>
+          <label class="ajuste" id="aj-opacidade"><span>Opacidade <output>100%</output></span><input type="range" min="1" max="100" value="100"></label>
+          <label class="ajuste" id="aj-dureza"><span>Dureza <output>80%</output></span><input type="range" min="0" max="100" value="80"></label>
+          <label class="ajuste" id="aj-estab"><span>Estabilizador <output>2</output></span><input type="range" min="0" max="10" value="2"></label>
+          <label class="ajuste" id="aj-tolerancia" hidden><span>Tolerância <output>20%</output></span><input type="range" min="0" max="100" value="20"></label>
+          <label class="ajuste-check" id="aj-modo-balde" hidden><input type="checkbox"> Preencher toda cor semelhante</label>
+        </div>
+
+        <div class="secao secao-cor">
+          <span class="rotulo-secao">Cor</span>
+          <div class="cores-ativas">
+            <button id="cor-primaria" class="amostra amostra-grande" aria-label="Cor primária: abrir seletor"></button>
+            <button id="cor-secundaria" class="amostra amostra-media" aria-label="Cor secundária: trocar (X)"></button>
+            <button id="bt-trocar-cor" class="bt-icone" aria-label="Trocar cores (X)" title="Trocar cores (X)">⇄</button>
+          </div>
+          <div class="paleta" id="paleta-rapida" aria-label="Paleta rápida"></div>
+          <div class="paleta paleta-recentes" id="paleta-recentes" aria-label="Cores recentes"></div>
+        </div>
+
+        <div class="secao secao-acoes">
+          <button id="bt-desfazer" class="bt bt-pequeno" title="Desfazer (Ctrl+Z)">Desfazer</button>
+          <button id="bt-refazer" class="bt bt-pequeno" title="Refazer (Ctrl+Shift+Z)">Refazer</button>
+          <button id="bt-limpar" class="bt bt-pequeno bt-perigo">Limpar faixa</button>
+        </div>
+      </div>
+
+      <div id="painel-foto" hidden>
+        <h2 class="painel-titulo">Sua vez de escolher</h2>
+        <div class="abas" role="tablist">
+          <button role="tab" class="aba" data-aba="busca" aria-selected="true">Buscar</button>
+          <button role="tab" class="aba" data-aba="upload" aria-selected="false">Enviar</button>
+          <button role="tab" class="aba" data-aba="url" aria-selected="false">Colar link</button>
+        </div>
+        <form class="aba-painel" data-painel="busca">
+          <label class="campo"><span>Palavra-chave</span><input id="in-busca" placeholder="gato, farol, pizza…" maxlength="40"></label>
+          <button class="bt" type="submit">Buscar foto</button>
+        </form>
+        <form class="aba-painel" data-painel="upload" hidden>
+          <label class="campo campo-arquivo"><span>Foto do dispositivo (até 10 MB)</span><input id="in-arquivo" type="file" accept="image/jpeg,image/png,image/webp,image/gif"></label>
+        </form>
+        <form class="aba-painel" data-painel="url" hidden>
+          <label class="campo"><span>Link da imagem</span><input id="in-url" type="url" placeholder="https://…/foto.jpg"></label>
+          <button class="bt" type="submit">Usar link</button>
+        </form>
+        <button id="bt-foto-aleatoria" class="bt bt-pequeno" type="button">Me dá uma aleatória</button>
+        <p id="foto-status" class="dica" role="status"></p>
+        <div id="foto-ajustes" hidden>
+          <label class="ajuste"><span>Tamanho da foto <output>80%</output></span><input id="in-escala" type="range" min="60" max="200" value="80"></label>
+          <button id="bt-girar" class="bt bt-pequeno" type="button">Girar 90°</button>
+          <p class="dica">Arraste a foto no canvas para mudar a fatia de cada um.</p>
+          <button id="bt-confirmar-foto" class="bt bt-principal" type="button">Confirmar foto</button>
+        </div>
+      </div>
+    </aside>
+
+    <main id="palco">
+      <div id="palco-quadro">
+        <canvas id="quadro" width="1600" height="1000" aria-label="Canvas do desenho"></canvas>
+        <div id="sobre-quadro"></div>
+      </div>
+      <div id="regua" aria-label="Quanto da foto cai em cada faixa" hidden></div>
+    </main>
+
+    <aside id="placar" aria-label="Placar">
+      <h2 class="placar-titulo">Placar</h2>
+      <ol id="placar-lista"></ol>
+    </aside>
+
+    <footer id="barra-tempo">
+      <div id="tira" aria-hidden="true"><div id="tira-fill"></div></div>
+      <span id="tempo-texto" aria-live="off"></span>
+    </footer>
+
+    <dialog id="dlg-cor" aria-label="Seletor de cor">
+      <div id="seletor-cor"></div>
+      <div class="dlg-acoes"><button class="bt" id="bt-fechar-cor" type="button">Pronto</button></div>
+    </dialog>
+
+    <dialog id="dlg-limpar">
+      <p>Apagar tudo da sua faixa?</p>
+      <div class="dlg-acoes">
+        <button class="bt" value="nao" id="bt-limpar-nao" type="button">Cancelar</button>
+        <button class="bt bt-perigo" id="bt-limpar-sim" type="button">Apagar minha faixa</button>
+      </div>
+    </dialog>
+  </section>
+
+  <!-- GALERIA -->
+  <section id="tela-galeria" class="tela" hidden>
+    <header class="topo">
+      <svg class="logo-rabisco logo-mini" viewBox="0 0 220 110" aria-hidden="true"></svg>
+      <span class="topo-titulo">Galeria da partida</span>
+      <span class="topo-espaco"></span>
+      <button class="bt bt-pequeno bt-sair" type="button">Sair</button>
+    </header>
+    <div class="galeria-mesa">
+      <div class="zine" id="zine">
+        <div class="zine-pagina" id="zine-pagina"></div>
+        <div class="zine-nav">
+          <button class="bt bt-pequeno" id="bt-zine-ant" type="button">← Anterior</button>
+          <span id="zine-num"></span>
+          <button class="bt bt-pequeno" id="bt-zine-prox" type="button">Próxima →</button>
+        </div>
+      </div>
+      <div class="ficha ficha-final">
+        <h2 class="titulo-riso titulo-medio" data-texto="Placar final">Placar final</h2>
+        <ol id="placar-final" class="lista-jogadores"></ol>
+        <button id="bt-baixar" class="bt bt-principal" type="button">Baixar álbum em PNG</button>
+        <button id="bt-de-novo" class="bt" type="button">Jogar de novo</button>
+        <p id="galeria-espera" class="dica"></p>
+      </div>
+    </div>
+  </section>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script type="module" src="/js/app.js"></script>
+</body>
+</html>
