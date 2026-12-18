@@ -3,6 +3,7 @@ import { SHAPE_INFO, StrokeRenderer } from './brushes.js';
 import { SHAPES } from './oplog.js';
 import { ColorPicker } from './colorpicker.js';
 import { drawLogos } from './logo.js';
+import { sfx, unlock, isMuted, setMuted, scratchStart, scratchMove, scratchStop } from './sound.js';
 
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -69,6 +70,7 @@ function toast(text, ms = 3800) {
   el.className = 'aviso';
   el.textContent = text;
   $('#avisos').append(el);
+  sfx.aviso();
   setTimeout(() => el.remove(), ms);
 }
 
@@ -86,11 +88,18 @@ const board = new Board($('#quadro'), {
   inkOf: (pid) => player(pid)?.ink,
   nameOf,
   send: (m) => queueMsg(m),
-  onPick: (hex) => { setPrimary(hex, 1); if (tools.tool === 'contagotas') selectTool('pincel'); },
+  onPick: (hex) => { sfx.conta(); setPrimary(hex, 1); if (tools.tool === 'contagotas') selectTool('pincel'); },
   onCursor: (pos) => socket.volatile.emit('cursor', pos),
   onPlacement: () => updateRuler(),
   onWheelScale: (d) => { const r = $('#in-escala'); r.value = Number(r.value) + d; applyScale(); },
-  onStrokeStart: (meta) => { if (meta.tool !== 'borracha') addRecent(meta.color); },
+  onStrokeStart: (meta) => {
+    if (meta.tool !== 'borracha') addRecent(meta.color);
+    const kind = meta.tool === 'pincel' ? (['aquarela', 'giz', 'carvao', 'spray', 'marcatexto'].includes(meta.shape) ? meta.shape : 'pincel') : meta.tool;
+    scratchStart(kind);
+  },
+  onStrokeMove: (dist) => scratchMove(dist),
+  onStrokeEnd: () => scratchStop(),
+  onFill: () => sfx.balde(),
 });
 
 // Traços saem em lotes a cada 50 ms.
@@ -205,6 +214,13 @@ socket.on('sala:estado', (st) => {
   S.offset = st.now - Date.now();
   const prev = S.st;
   S.st = st;
+  if (prev && prev.code === st.code && S.me) {
+    const was = new Set(prev.players.filter((p) => p.connected).map((p) => p.id));
+    const now = new Set(st.players.filter((p) => p.connected).map((p) => p.id));
+    if ([...now].some((id) => !was.has(id))) sfx.entra();
+    else if ([...was].some((id) => !now.has(id))) sfx.sai();
+    if (st.voted.length > prev.voted.length && st.phase === 'votacao') sfx.blip();
+  }
   render(prev);
 });
 
@@ -221,6 +237,7 @@ socket.on('traco:aplicar', ({ pid, round, msgs }) => {
   if (S.st && round === S.st.round) board.applyRemote(pid, msgs);
 });
 socket.on('faixa:sync', ({ pid, round, model }) => {
+  if (pid === S.me) scratchStop();
   if (S.st && round === S.st.round) board.setModel(pid, model);
 });
 socket.on('cursor', ({ pid, x, y }) => board.setCursor(pid, x, y));
@@ -248,7 +265,15 @@ socket.on('foto:mostrar', async (msg) => {
     endsAtLocal: st.phaseEnd - S.offset,
     sweep: msg.phase === 'revelacao',
   });
+  if (mode === 'memo') {
+    // a foto entra uma tinta de cada vez e desbota no fim
+    [0, 300, 600].forEach((d, i) => setTimeout(() => sfx.imprime(i), d));
+    const fadeIn = st.phaseEnd - S.offset - Date.now() - 450;
+    clearTimeout(S.fadeTimer);
+    if (fadeIn > 0) S.fadeTimer = setTimeout(() => { if (S.st?.phase === 'memorizacao') sfx.desbota(); }, fadeIn);
+  }
   if (mode === 'reveal') {
+    if (msg.phase === 'revelacao') { sfx.cortina(); setTimeout(sfx.tada, 1300); }
     S.photoRound = st.round;
     tryCapture();
   }
@@ -274,7 +299,7 @@ function render(prev) {
     show('tela-lobby');
     renderLobby();
   } else if (st.phase === 'galeria') {
-    if (prev?.phase !== 'galeria') S.zinePage = 0;
+    if (prev?.phase !== 'galeria') { S.zinePage = 0; sfx.fanfarra(); }
     show('tela-galeria');
     renderGallery();
   } else {
@@ -492,6 +517,8 @@ function enterPhase(phase) {
     const mine = myStrip();
     fase.innerHTML = `<div class="sobre-centro"><div class="carimbo entra" id="carimbo-valendo">${mine ? 'Desenha!' : 'Assistindo'}</div></div>`;
     setTimeout(() => $('#carimbo-valendo')?.remove(), 1100);
+    sfx.carimbo();
+    if (mine) setTimeout(sfx.valendo, 120);
   } else if (phase === 'revelacao') {
     fase.innerHTML = `<span class="cortina-rotulo" style="left:10px">Foto</span><span class="cortina-rotulo" style="right:10px">Desenho</span><span class="credito" data-credito></span>`;
   } else if (phase === 'votacao') {
@@ -509,6 +536,7 @@ function enterPhase(phase) {
         const k = b.dataset.voto;
         S.vote[k] = S.vote[k] === b.dataset.pid ? null : b.dataset.pid;
         for (const o of $$(`[data-voto="${k}"]`, fase)) o.setAttribute('aria-pressed', String(o.dataset.pid === S.vote[k]));
+        sfx.voto();
         if (S.vote.fiel || S.vote.engracada) socket.emit('voto:enviar', S.vote);
       });
     }
@@ -521,6 +549,7 @@ function enterPhase(phase) {
         <div class="carimbo graca entra" style="animation-delay:.15s">☺ ${v.engracada} engraçada</div>
       </div>`;
     }).join('')}</div>`;
+    st.strips.forEach((_, i) => setTimeout(sfx.carimbo, 120 + i * 220));
   }
 }
 
@@ -549,9 +578,10 @@ function buildRoulette(fase) {
     const final = THEMES[st.theme] || 'Surpresa';
     if (reduceMotion()) { el.textContent = final; return; }
     let i = 0;
-    const tick = setInterval(() => { el.textContent = names[i++ % names.length]; }, 90);
+    const tick = setInterval(() => { el.textContent = names[i++ % names.length]; sfx.tic(0.7); }, 90);
     setTimeout(() => {
       clearInterval(tick);
+      sfx.carimbo();
       el.innerHTML = `<div class="carimbo entra" style="color:var(--azul)">Tema: ${esc(final)}</div>`;
     }, 1900);
     return;
@@ -571,7 +601,13 @@ function buildRoulette(fase) {
   const target = 360 * 5 + (360 - (idx + 0.5) * seg);
   const wheel = $('#roleta');
   requestAnimationFrame(() => requestAnimationFrame(() => { wheel.style.transform = `rotate(${target}deg)`; }));
+  if (!reduceMotion()) {
+    // tique-taque da roleta, desacelerando junto com o giro
+    const N = 26;
+    for (let k = 1; k < N; k++) setTimeout(() => sfx.tic(0.5 + 0.5 * (k / N)), 2200 * (1 - Math.cbrt(1 - k / N)));
+  }
   setTimeout(() => {
+    sfx.carimbo();
     const mine = st.chooserId === S.me;
     const out = $('#roleta-resultado');
     if (out) out.innerHTML = `<div class="carimbo entra">${mine ? 'Sua vez!' : `Vez de ${esc(nameOf(st.chooserId))}`}</div>`;
@@ -589,6 +625,18 @@ function tick() {
     fill.style.transform = `scaleX(${k})`;
     fill.classList.toggle('alerta', st.phase === 'desenho' && left < 10000);
     const sec = Math.ceil(left / 1000);
+    const secKey = `${st.round}:${st.phase}:${sec}`;
+    if (st.phaseEnd && !st.loading && S.lastSecKey !== secKey) {
+      // a cada segundo novo: bipes da contagem regressiva
+      if (S.lastSecKey?.startsWith(`${st.round}:${st.phase}:`)) {
+        if (st.phase === 'memorizacao' && sec <= 3 && sec > 0) sfx.bipe(sec === 1);
+        if (st.phase === 'desenho' && sec <= 10 && sec > 3) sfx.tic(0.8);
+        if (st.phase === 'desenho' && sec <= 3 && sec > 0) sfx.bipe(true);
+        if (st.phase === 'desenho' && sec === 0) sfx.acabou();
+        if (st.phase === 'escolha' && st.chooserId === S.me && sec <= 5 && sec > 0) sfx.bipe(false);
+      }
+      S.lastSecKey = secKey;
+    }
     let txt = PHASE_TEXT[st.phase] || '';
     if (st.loading) txt = 'Buscando foto…';
     else if (st.phaseEnd && ['escolha', 'memorizacao', 'desenho', 'votacao'].includes(st.phase)) {
@@ -677,7 +725,7 @@ $('#bt-foto-aleatoria').addEventListener('click', () => {
   socket.emit('foto:aleatoria');
 });
 socket.on('foto:carregando', (on) => { if (on) $('#foto-status').textContent = 'Carregando foto…'; });
-socket.on('foto:erro', (msg) => { $('#foto-status').textContent = msg; });
+socket.on('foto:erro', (msg) => { $('#foto-status').textContent = msg; sfx.erro(); });
 socket.on('foto:previa', async ({ url, credit }) => {
   const img = await loadImage(url);
   if (!img || S.st?.phase !== 'escolha') { $('#foto-status').textContent = 'Não consegui mostrar essa foto. Tente outra.'; return; }
@@ -845,15 +893,15 @@ $('#bt-trocar-cor').addEventListener('click', swapColors);
 $('#bt-fechar-cor').addEventListener('click', () => $('#dlg-cor').close());
 
 // histórico
-const undo = () => canDraw() && board.localMsg({ k: 'u' });
-const redo = () => canDraw() && board.localMsg({ k: 'r' });
+const undo = () => canDraw() && board.localMsg({ k: 'u' }) && sfx.desfaz();
+const redo = () => canDraw() && board.localMsg({ k: 'r' }) && sfx.desfaz();
 $('#bt-desfazer').addEventListener('click', undo);
 $('#bt-refazer').addEventListener('click', redo);
 $('#bt-limpar').addEventListener('click', () => canDraw() && $('#dlg-limpar').showModal());
 $('#bt-limpar-nao').addEventListener('click', () => $('#dlg-limpar').close());
 $('#bt-limpar-sim').addEventListener('click', () => {
   $('#dlg-limpar').close();
-  if (canDraw()) board.localMsg({ k: 'c', sid: board.newSid() });
+  if (canDraw() && board.localMsg({ k: 'c', sid: board.newSid() })) sfx.amassa();
 });
 
 // canhotos: estojo à direita
@@ -924,6 +972,7 @@ function renderGallery() {
   $('#galeria-espera').textContent = isHost() ? 'Jogar de novo volta todo mundo para o lobby.' : `Esperando ${nameOf(st.hostId)} decidir se joga de novo.`;
 }
 function flip(d) {
+  sfx.pagina();
   S.zinePage += d;
   renderGallery();
   const page = $('#zine-pagina');
@@ -1008,3 +1057,26 @@ $('#in-nome').value = perfil.name || '';
 const salaUrl = new URLSearchParams(location.search).get('sala');
 if (salaUrl) $('#in-codigo').value = salaUrl.toUpperCase().slice(0, 4);
 if (!loadSession()) show('tela-inicio');
+
+// ---------- som ----------
+function paintSound() {
+  for (const b of $$('.bt-som')) {
+    b.setAttribute('aria-pressed', String(!isMuted()));
+    b.textContent = isMuted() ? 'Som desligado' : 'Som ligado';
+    b.title = isMuted() ? 'Ligar os efeitos sonoros' : 'Desligar os efeitos sonoros';
+  }
+}
+$$('.bt-som').forEach((b) => b.addEventListener('click', () => {
+  setMuted(!isMuted());
+  paintSound();
+  sfx.blip();
+}));
+paintSound();
+// o áudio só pode começar depois de um toque ou tecla; botões fazem "clique de papel"
+const CLICAVEIS = '.bt:not(.bt-som), .ferramenta, .formato, .aba, .amostra, .paleta button, .tinta-opcao, .opcao-modo, .tema-chip, .bt-icone';
+document.addEventListener('pointerdown', (e) => {
+  unlock();
+  const el = e.target.closest?.(CLICAVEIS);
+  if (el && !el.disabled) sfx.click();
+}, true);
+document.addEventListener('keydown', () => unlock(), true);

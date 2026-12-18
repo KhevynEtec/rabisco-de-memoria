@@ -420,3 +420,7 @@ dialog::backdrop { background: rgba(0,0,0,.25); }
   *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
   .roleta { transition: opacity .3s !important; }
 }
+
+/* som */
+.bt-som-fixo { position: fixed; top: 14px; right: 16px; z-index: 40; }
+.bt-som[aria-pressed=false] { background: var(--papel-escuro); text-decoration: line-through; }

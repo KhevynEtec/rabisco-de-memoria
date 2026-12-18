@@ -514,7 +514,7 @@ export class Board {
       // escolha: o sorteado arrasta a foto
       if (this.phase === 'escolha' && this.photoMode === 'preview' && this.hooks.isChooser()) {
         this.dragPhoto = { sx: pt.x, sy: pt.y, cx: this.placement.cx, cy: this.placement.cy };
-        cv.setPointerCapture(e.pointerId);
+        try { cv.setPointerCapture(e.pointerId); } catch { /* ponteiro já liberado */ }
         return;
       }
       // cortina da revelação
@@ -522,7 +522,7 @@ export class Board {
         this.curtainAnim = null;
         this.dragCurtain = true;
         this.curtain = Math.max(0, Math.min(1, pt.x / W));
-        cv.setPointerCapture(e.pointerId);
+        try { cv.setPointerCapture(e.pointerId); } catch { /* ponteiro já liberado */ }
         this.dirty = true;
         return;
       }
@@ -535,9 +535,10 @@ export class Board {
       if (tool === 'contagotas') return this.pick(pt);
       if (tool === 'balde') {
         this.localMsg({ k: 'f', sid: this.newSid(), x: Math.floor(pt.x), y: Math.floor(pt.y), color: t.color, alpha: t.fillAlpha, tol: t.tol, mode: t.fillMode });
+        this.hooks.onFill?.();
         return;
       }
-      cv.setPointerCapture(e.pointerId);
+      try { cv.setPointerCapture(e.pointerId); } catch { /* ponteiro já liberado */ }
       const p = this.clampPt(pt, me, this.pressureOf(e));
       const sid = this.newSid();
       const meta = {
@@ -588,6 +589,7 @@ export class Board {
         st.smooth[1] += (q.y - st.smooth[1]) * k;
         pts.push(this.clampPt({ x: st.smooth[0], y: st.smooth[1] }, st.strip, this.pressureOf(ev)));
       }
+      if (st.lastRaw) this.hooks.onStrokeMove?.(Math.hypot(pt.x - st.lastRaw.x, pt.y - st.lastRaw.y));
       st.lastRaw = pt;
       st.lastP = this.pressureOf(e);
       if (pts.length) this.localMsg({ k: 'p', sid: st.sid, pts });
@@ -614,6 +616,7 @@ export class Board {
     const st = this.stroke;
     if (!st) return;
     this.stroke = null;
+    this.hooks.onStrokeEnd?.();
     if (catchUp && st.lastRaw && st.stab > 0) {
       // o estabilizador alcança a posição final do ponteiro
       const pts = [];
