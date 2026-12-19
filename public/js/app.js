@@ -19,8 +19,10 @@ const INKS = [
   { id: 'verde', nome: 'Verde (liso)' },
 ];
 const THEMES = {
-  animais: 'Animais', comida: 'Comida', lugares: 'Lugares', objetos: 'Objetos do dia a dia',
-  arte: 'Arte famosa', veiculos: 'Veículos', plantas: 'Plantas', surpresa: 'Surpresa',
+  animais: 'Animais', filhotes: 'Filhotes', comida: 'Comida', lugares: 'Lugares', monumentos: 'Monumentos',
+  objetos: 'Objetos do dia a dia', veiculos: 'Veículos', plantas: 'Plantas', jogos: 'Jogos e brinquedos',
+  personagens: 'Personagens e fantasias', memes: 'Memes', arte: 'Arte famosa', espaco: 'Espaço',
+  esportes: 'Esportes', dinossauros: 'Dinossauros', musica: 'Música', profissoes: 'Profissões', surpresa: 'Surpresa',
 };
 const PHASE_TEXT = {
   sorteio: 'Sorteando…',

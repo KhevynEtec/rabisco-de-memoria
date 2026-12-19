@@ -1,5 +1,7 @@
-// Busca de fotos: banco de fotos por tema (Pexels/Unsplash com chave; loremflickr/picsum sem chave),
-// busca por palavra, URL colada e validação de uploads.
+// Acervo de fotos. Fontes gratuitas e sem chave: Wikimedia Commons (fotos livres),
+// Imgflip (memes), Art Institute of Chicago (arte em domínio público), NASA (espaço),
+// loremflickr e picsum como reserva. Pexels/Unsplash entram se houver chave.
+// Também: busca por palavra, URL colada e validação de uploads.
 import dns from 'node:dns/promises';
 import net from 'node:net';
 import crypto from 'node:crypto';
@@ -7,19 +9,30 @@ import crypto from 'node:crypto';
 export const MAX_BYTES = 10 * 1024 * 1024;
 export const ALLOWED_MIME = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif']);
 
+// Cada tema tem uma fonte principal e uma lista de buscas para variar bastante.
 export const THEMES = {
-  animais: { en: 'animal', tags: 'animal' },
-  comida: { en: 'food', tags: 'food' },
-  lugares: { en: 'landscape', tags: 'landscape' },
-  objetos: { en: 'everyday object', tags: 'object' },
-  arte: { en: 'classic painting', tags: 'painting' },
-  veiculos: { en: 'vehicle', tags: 'car' },
-  plantas: { en: 'plant', tags: 'plant' },
-  surpresa: { en: null, tags: null },
+  animais: { src: 'commons', q: ['cat', 'dog', 'owl', 'red fox', 'elephant', 'giraffe', 'penguin', 'parrot', 'tree frog', 'horse', 'lion', 'octopus', 'capybara', 'sloth', 'hedgehog', 'toucan', 'chameleon', 'jellyfish', 'kangaroo', 'panda', 'flamingo', 'cow', 'goat', 'turtle'] },
+  filhotes: { src: 'commons', q: ['puppy', 'kitten', 'duckling', 'piglet', 'baby goat', 'lamb', 'foal', 'bunny'] },
+  comida: { src: 'commons', q: ['pizza', 'hamburger', 'sushi', 'birthday cake', 'ice cream cone', 'tacos', 'fruit bowl', 'feijoada', 'pastel food', 'donut', 'coxinha', 'brigadeiro', 'pancakes', 'hot dog', 'ramen', 'watermelon', 'acai bowl', 'croissant'] },
+  lugares: { src: 'commons', q: ['lighthouse', 'waterfall', 'mountain lake', 'desert dunes', 'old town street', 'tropical beach', 'volcano', 'canyon', 'rice terraces', 'snowy village', 'Lençóis Maranhenses', 'Pantanal', 'Amazon river'] },
+  monumentos: { src: 'commons', q: ['Eiffel Tower', 'Christ the Redeemer', 'Statue of Liberty', 'Taj Mahal', 'Colosseum', 'Big Ben', 'Sydney Opera House', 'Great Wall of China', 'Pyramids of Giza', 'Leaning Tower of Pisa', 'Sugarloaf Mountain', 'Machu Picchu', 'Sagrada Familia', 'Stonehenge', 'Burj Khalifa'] },
+  objetos: { src: 'commons', q: ['teapot', 'bicycle', 'typewriter', 'umbrella', 'sneakers', 'alarm clock', 'vintage camera', 'desk lamp', 'scissors', 'rotary telephone', 'cassette tape', 'roller skates', 'backpack', 'hourglass', 'rubber duck', 'gramophone'] },
+  veiculos: { src: 'commons', q: ['tractor', 'motorcycle', 'vintage car', 'double-decker bus', 'sailboat', 'helicopter', 'steam locomotive', 'hot air balloon', 'food truck', 'Volkswagen Beetle', 'fire truck', 'submarine', 'monster truck', 'tuk-tuk'] },
+  plantas: { src: 'commons', q: ['cactus', 'sunflower', 'bonsai', 'monstera', 'orchid', 'mushroom', 'palm tree', 'lotus flower', 'baobab', 'tulip field', 'venus flytrap'] },
+  jogos: { src: 'commons', q: ['arcade cabinet', 'video game console', 'game controller', 'board game', 'chess pieces', 'playing cards', 'Rubik cube', 'pinball machine', 'dice', 'Game Boy', 'Tetris', 'dominoes', 'foosball table', 'jigsaw puzzle'] },
+  personagens: { src: 'commons', q: ['cosplay', 'mascot costume', 'action figure', 'plush toy', 'LEGO minifigure', 'puppet', 'garden gnome', 'snowman', 'scarecrow', 'robot toy', 'Santa Claus', 'clown', 'pirate costume', 'superhero costume', 'teddy bear', 'carnival costume'] },
+  memes: { src: 'imgflip' },
+  arte: { src: 'commons', q: ['Mona Lisa', 'The Starry Night', 'The Scream Munch', 'Girl with a Pearl Earring', 'The Great Wave off Kanagawa', 'The Birth of Venus Botticelli', 'American Gothic', 'Van Gogh Sunflowers', 'The Persistence of Memory', 'Las Meninas', 'Water Lilies Monet', 'The Kiss Klimt', 'Self-portrait Van Gogh', 'Bal du moulin de la Galette', 'The Night Watch Rembrandt', 'Liberty Leading the People', 'The Garden of Earthly Delights', 'Napoleon Crossing the Alps', 'A Sunday on La Grande Jatte', 'Independência ou Morte Pedro Américo'] },
+  espaco: { src: 'nasa', q: ['nebula', 'astronaut spacewalk', 'galaxy', 'Mars rover', 'Saturn', 'rocket launch', 'Earth from space', 'Moon surface', 'Jupiter', 'space station'] },
+  esportes: { src: 'commons', q: ['skateboarding', 'surfing', 'football match', 'basketball dunk', 'capoeira', 'gymnastics', 'boxing', 'ballet dancer', 'volleyball', 'rock climbing', 'skiing', 'BMX'] },
+  dinossauros: { src: 'commons', q: ['dinosaur skeleton', 'Tyrannosaurus', 'Triceratops', 'dinosaur statue', 'Stegosaurus', 'Brachiosaurus'] },
+  musica: { src: 'commons', q: ['electric guitar', 'drum kit', 'accordion', 'saxophone', 'grand piano', 'DJ turntable', 'violin', 'pandeiro', 'berimbau', 'tuba', 'concert crowd'] },
+  profissoes: { src: 'commons', q: ['firefighter', 'chef cooking', 'astronaut', 'doctor', 'construction worker', 'barber', 'baker', 'fisherman', 'painter artist', 'scientist laboratory'] },
+  surpresa: { src: null },
 };
 export const THEME_KEYS = Object.keys(THEMES);
 
-const UA = 'RabiscoDeMemoria/0.1 (+jogo de desenho)';
+const UA = 'RabiscoDeMemoria/0.2 (jogo de desenho; https://github.com/KhevynEtec/rabisco-de-memoria)';
 
 function isPrivateIp(ip) {
   if (net.isIPv4(ip)) {
@@ -84,6 +97,94 @@ async function getJson(url, headers = {}) {
 }
 
 const rand = (n) => crypto.randomInt(n);
+const pick = (a) => a[rand(a.length)];
+const stripHtml = (s) => String(s || '').replace(/<[^>]*>/g, '').replace(/\s+/g, ' ').trim();
+const short = (s, n = 50) => (s.length > n ? s.slice(0, n - 1) + '…' : s);
+
+// ---------- fontes ----------
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const commonsCache = new Map(); // busca -> { at, pages }
+
+async function commonsSearch(query) {
+  const hit = commonsCache.get(query);
+  if (hit && Date.now() - hit.at < 6 * 3600e3) return hit.pages;
+  const params = new URLSearchParams({
+    action: 'query', format: 'json', generator: 'search', gsrnamespace: '6', gsrlimit: '20',
+    gsrsearch: `${query} filemime:image/jpeg`,
+    prop: 'imageinfo', iiprop: 'url|size|extmetadata', iiurlwidth: '1280', iiextmetadatafilter: 'Artist|LicenseShortName',
+  });
+  // A busca do Wikimedia às vezes responde "ocupada": tenta de novo com espera.
+  for (let i = 0; i < 3; i++) {
+    const data = await getJson(`https://commons.wikimedia.org/w/api.php?${params}`);
+    if (data.query?.pages) {
+      const pages = Object.values(data.query.pages);
+      commonsCache.set(query, { at: Date.now(), pages });
+      if (commonsCache.size > 300) commonsCache.delete(commonsCache.keys().next().value);
+      return pages;
+    }
+    if (data.error?.code !== 'cirrussearch-too-busy-error' && !data.error?.code?.includes('ratelimit')) return [];
+    await sleep(700 * (i + 1));
+  }
+  throw new Error('commons-ocupado');
+}
+
+async function fromCommons(query, used) {
+  // Wikimedia Commons: fotos com licença livre. Só JPEG, para vir foto e não diagrama.
+  const all = await commonsSearch(query);
+  const pages = all.filter((p) => {
+    const ii = p.imageinfo?.[0];
+    return ii && ii.thumburl && ii.width >= 700 && ii.height >= 450 && ii.width / ii.height < 3 && ii.height / ii.width < 2.2 &&
+      !used.has('commons:' + p.title);
+  });
+  if (!pages.length) throw new Error('sem-resultado');
+  const p = pick(pages);
+  const ii = p.imageinfo[0];
+  const img = await fetchImage(ii.thumburl);
+  const autor = short(stripHtml(ii.extmetadata?.Artist?.value) || 'autor desconhecido', 40);
+  const lic = stripHtml(ii.extmetadata?.LicenseShortName?.value) || 'licença livre';
+  return { ...img, key: 'commons:' + p.title, credit: `Foto: ${autor} · ${lic} · Wikimedia Commons` };
+}
+
+let memeCache = { at: 0, list: [] };
+async function fromImgflip(used) {
+  // Os 100 modelos de meme mais usados no Imgflip.
+  if (Date.now() - memeCache.at > 3600e3 || !memeCache.list.length) {
+    const data = await getJson('https://api.imgflip.com/get_memes');
+    memeCache = { at: Date.now(), list: (data.data?.memes || []).filter((m) => m.width >= 300 && m.height >= 250) };
+  }
+  const fresh = memeCache.list.filter((m) => !used.has('imgflip:' + m.id));
+  if (!fresh.length) throw new Error('sem-resultado');
+  const m = pick(fresh);
+  const img = await fetchImage(m.url);
+  return { ...img, key: 'imgflip:' + m.id, credit: `Meme: ${short(m.name, 45)} (imgflip.com)` };
+}
+
+async function fromArtInstitute(used) {
+  // Art Institute of Chicago: pinturas em domínio público.
+  const page = 1 + rand(40);
+  const params = new URLSearchParams({
+    'query[term][is_public_domain]': 'true', q: pick(['painting', 'portrait', 'landscape painting', 'still life', 'impressionism']),
+    fields: 'id,title,artist_title,image_id', limit: '40', page: String(page),
+  });
+  const data = await getJson(`https://api.artic.edu/api/v1/artworks/search?${params}`, { 'AIC-User-Agent': UA });
+  const fresh = (data.data || []).filter((a) => a.image_id && !used.has('aic:' + a.id));
+  if (!fresh.length) throw new Error('sem-resultado');
+  const a = pick(fresh);
+  const img = await fetchImage(`https://www.artic.edu/iiif/2/${a.image_id}/full/1200,/0/default.jpg`);
+  return { ...img, key: 'aic:' + a.id, credit: `${short(a.title, 40)} — ${short(a.artist_title || 'autor desconhecido', 30)} · Art Institute of Chicago (domínio público)` };
+}
+
+async function fromNasa(query, used) {
+  const data = await getJson(`https://images-api.nasa.gov/search?q=${encodeURIComponent(query)}&media_type=image&page=${1 + rand(3)}`);
+  const items = (data.collection?.items || []).filter((it) => it.links?.[0]?.href && !used.has('nasa:' + it.data?.[0]?.nasa_id));
+  if (!items.length) throw new Error('sem-resultado');
+  const it = pick(items);
+  const href = it.links[0].href;
+  let img;
+  try { img = await fetchImage(href.replace('~thumb', '~medium')); } catch { img = await fetchImage(href); }
+  return { ...img, key: 'nasa:' + it.data[0].nasa_id, credit: `Imagem: NASA · ${short(it.data[0].title || '', 45)}` };
+}
 
 async function fromPexels(query, used) {
   const key = process.env.PEXELS_API_KEY;
@@ -94,7 +195,7 @@ async function fromPexels(query, used) {
   );
   const fresh = (data.photos || []).filter((p) => !used.has('pexels:' + p.id));
   if (!fresh.length) throw new Error('sem-resultado');
-  const p = fresh[rand(fresh.length)];
+  const p = pick(fresh);
   const img = await fetchImage(p.src.large2x || p.src.large);
   return { ...img, key: 'pexels:' + p.id, credit: `Foto: ${p.photographer} / Pexels` };
 }
@@ -107,7 +208,7 @@ async function fromUnsplash(query, used) {
   });
   const fresh = (Array.isArray(data) ? data : [data]).filter((p) => !used.has('unsplash:' + p.id));
   if (!fresh.length) throw new Error('sem-resultado');
-  const p = fresh[rand(fresh.length)];
+  const p = pick(fresh);
   const img = await fetchImage(p.urls.regular);
   return { ...img, key: 'unsplash:' + p.id, credit: `Foto: ${p.user?.name || 'autor'} / Unsplash` };
 }
@@ -130,21 +231,32 @@ async function fromPicsum(used) {
   throw new Error('repetida');
 }
 
-/** Foto aleatória de um tema. Tenta as fontes em ordem e cai para a seguinte se uma falhar. */
-export async function randomPhoto(theme, used) {
-  let t = THEMES[theme] ? theme : 'surpresa';
-  if (t === 'surpresa') t = THEME_KEYS.filter((k) => k !== 'surpresa')[rand(THEME_KEYS.length - 1)];
-  const th = THEMES[t];
-  const tries = [];
-  if (process.env.PEXELS_API_KEY) tries.push(() => fromPexels(th.en, used));
-  if (process.env.UNSPLASH_ACCESS_KEY) tries.push(() => fromUnsplash(th.en, used));
-  tries.push(() => fromLoremFlickr(th.tags, used));
-  tries.push(() => fromPicsum(used));
+async function firstOk(tries) {
   let lastErr;
   for (const fn of tries) {
     try { return await fn(); } catch (e) { lastErr = e; }
   }
   throw lastErr || new Error('sem-foto');
+}
+
+/** Foto aleatória de um tema. Tenta as fontes em ordem e cai para a seguinte se uma falhar. */
+export async function randomPhoto(theme, used) {
+  let t = THEMES[theme] ? theme : 'surpresa';
+  if (t === 'surpresa') t = pick(THEME_KEYS.filter((k) => k !== 'surpresa'));
+  const th = THEMES[t];
+  const q = th.q ? pick(th.q) : null;
+  const tries = [];
+  if (th.src === 'imgflip') tries.push(() => fromImgflip(used));
+  if (th.src === 'aic') tries.push(() => fromArtInstitute(used), () => fromCommons('oil painting museum', used));
+  if (th.src === 'nasa') tries.push(() => fromNasa(q, used), () => fromCommons(q, used));
+  if (th.src === 'commons') {
+    if (process.env.PEXELS_API_KEY) tries.push(() => fromPexels(q, used));
+    tries.push(() => fromCommons(q, used), () => fromCommons(pick(th.q), used));
+    if (process.env.UNSPLASH_ACCESS_KEY) tries.push(() => fromUnsplash(q, used));
+  }
+  tries.push(() => fromLoremFlickr((q || t).split(' ')[0], used), () => fromPicsum(used));
+  const img = await firstOk(tries);
+  return { ...img, theme: t };
 }
 
 /** Busca por palavra-chave. */
@@ -154,10 +266,7 @@ export async function searchPhoto(q, used) {
   const tries = [];
   if (process.env.PEXELS_API_KEY) tries.push(() => fromPexels(clean, used));
   if (process.env.UNSPLASH_ACCESS_KEY) tries.push(() => fromUnsplash(clean, used));
+  tries.push(() => fromCommons(clean, used));
   tries.push(() => fromLoremFlickr(clean.replace(/\s+/g, ','), used));
-  let lastErr;
-  for (const fn of tries) {
-    try { return await fn(); } catch (e) { lastErr = e; }
-  }
-  throw lastErr || new Error('sem-resultado');
+  return firstOk(tries);
 }
