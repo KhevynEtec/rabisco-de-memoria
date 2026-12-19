@@ -209,6 +209,15 @@ socket.on('connect', () => {
     }
   });
 });
+// Se o servidor foi atualizado enquanto a página estava aberta, recarrega para pegar o código novo.
+let serverVersion = null;
+socket.on('versao', (v) => {
+  if (serverVersion && v !== serverVersion) {
+    toast('O jogo foi atualizado. Recarregando…');
+    setTimeout(() => location.reload(), 800);
+  }
+  serverVersion = v;
+});
 socket.on('disconnect', () => { if (S.code) toast('Conexão perdida. Tentando voltar…'); });
 socket.on('aviso', (t) => toast(t));
 

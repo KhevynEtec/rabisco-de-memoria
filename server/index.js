@@ -14,12 +14,21 @@ const io = new Server(server, { maxHttpBufferSize: 12 * 1024 * 1024 });
 const rooms = new RoomManager(io);
 
 app.disable('x-powered-by');
-app.use(express.static(path.join(__dirname, '..', 'public'), { extensions: ['html'] }));
+// Sempre revalida os arquivos do jogo, para ninguém ficar com código velho depois de uma atualização.
+app.use(express.static(path.join(__dirname, '..', 'public'), {
+  extensions: ['html'],
+  setHeaders: (res) => res.setHeader('Cache-Control', 'no-cache'),
+}));
 
 // A foto só existe nesta URL enquanto a fase permitir (token muda a cada fase).
 app.get('/foto/:code/:token', (req, res) => rooms.servePhoto(req, res));
 
-io.on('connection', (socket) => rooms.handle(socket));
+// Versão do servidor: muda a cada publicação. A página compara e se recarrega se o servidor mudou.
+const VERSION = process.env.RENDER_GIT_COMMIT || Date.now().toString(36);
+io.on('connection', (socket) => {
+  socket.emit('versao', VERSION);
+  rooms.handle(socket);
+});
 
 const PORT = Number(process.env.PORT) || Number(process.argv[2]) || 3000;
 server.listen(PORT, () => {
