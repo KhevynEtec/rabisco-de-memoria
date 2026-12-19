@@ -285,7 +285,8 @@ fieldset:disabled .opcao-modo, fieldset:disabled .tema-chip { cursor: default; }
 .cortina-rotulo { position: absolute; top: 10px; font-weight: 800; background: var(--preto); color: var(--papel); padding: 3px 10px; }
 .credito { position: absolute; right: 8px; bottom: 6px; font-size: 13px; background: rgba(220,222,216,.9); padding: 2px 8px; border: 1px solid #000; }
 
-.votos-colunas { position: absolute; inset: 0; display: flex; }
+.votos-colunas { position: absolute; inset: 0; }
+.votos-colunas .voto-coluna { position: absolute; box-sizing: border-box; }
 .voto-coluna { display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 8px; padding: 14px 6px; border-right: 2px dashed rgba(0,120,191,.6); }
 .voto-coluna:last-child { border-right: none; }
 .voto-coluna .bt { pointer-events: auto; font-size: 14px; padding: 6px 12px; background: var(--papel); }

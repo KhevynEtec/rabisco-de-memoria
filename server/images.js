@@ -21,6 +21,37 @@ export const THEMES = {
   plantas: { src: 'commons', q: ['cactus', 'sunflower', 'bonsai', 'monstera', 'orchid', 'mushroom', 'palm tree', 'lotus flower', 'baobab', 'tulip field', 'venus flytrap'] },
   jogos: { src: 'commons', q: ['arcade cabinet', 'video game console', 'game controller', 'board game', 'chess pieces', 'playing cards', 'Rubik cube', 'pinball machine', 'dice', 'Game Boy', 'Tetris', 'dominoes', 'foosball table', 'jigsaw puzzle'] },
   personagens: { src: 'commons', q: ['cosplay', 'mascot costume', 'action figure', 'plush toy', 'LEGO minifigure', 'puppet', 'garden gnome', 'snowman', 'scarecrow', 'robot toy', 'Santa Claus', 'clown', 'pirate costume', 'superhero costume', 'teddy bear', 'carnival costume'] },
+  desenhos: { src: 'wiki', lang: 'en', label: 'desenho', t: [
+    'SpongeBob SquarePants (character)', 'Patrick Star', 'Homer Simpson', 'Bart Simpson', 'Lisa Simpson',
+    'Mickey Mouse', 'Donald Duck', 'Goofy', 'Bugs Bunny', 'Daffy Duck', 'Tom Cat', 'Jerry Mouse', 'Scooby-Doo (character)',
+    'Shaggy Rogers', 'Woody Woodpecker', 'Pink Panther (character)', 'Popeye', 'Garfield (character)', 'Snoopy', 'Charlie Brown',
+    'Shrek (character)', 'Donkey (Shrek)', 'Puss in Boots (Shrek)', 'Pikachu', 'Mario', 'Luigi (character)', 'Yoshi', 'Bowser (character)',
+    'Sonic the Hedgehog (character)', 'Peppa Pig (character)', 'Finn the Human', 'Jake the Dog', 'Rick Sanchez',
+    'Stewie Griffin', 'Peter Griffin', 'Eric Cartman', 'Fred Flintstone', 'George Jetson', 'Tweety', 'Wile E. Coyote and the Road Runner',
+    'Tasmanian Devil (Looney Tunes)', 'Winnie-the-Pooh', 'Stitch (Lilo & Stitch)', 'Olaf (Frozen)', 'Buzz Lightyear', 'Woody (Toy Story)',
+    'Minions (Despicable Me)', 'Goku', 'Naruto Uzumaki', 'Doraemon (character)', 'Hello Kitty', 'Kirby (character)', 'Pac-Man (character)',
+    'Gumball Watterson', 'Perry the Platypus', 'Kermit the Frog', 'Spider-Man', 'Batman', 'Superman', 'Hulk', 'Wolverine (character)',
+    'Darth Vader', 'Yoda', 'Baby Yoda', 'R2-D2', 'Mike Wazowski', 'Nemo (Finding Nemo)', 'Dory (Finding Nemo)',
+    'Lightning McQueen', 'Simba', 'Timon and Pumbaa', 'Elsa (Frozen)', 'Moana (character)', 'WALL-E (character)', 'My Neighbor Totoro',
+    'Link (The Legend of Zelda)', 'Donkey Kong (character)', 'Creeper (Minecraft)', 'Steve (Minecraft)', 'Among Us',
+    'Crash Bandicoot (character)', 'Kratos (God of War)', 'Master Chief (Halo)', 'Lara Croft', 'Pou (video game)', 'Angry Birds (video game)',
+    'Tamagotchi', 'Grogu', 'Groot', 'Deadpool', 'Iron Man', 'Wonder Woman', 'Joker (character)',
+  ] },
+  turma: { src: 'wiki', lang: 'pt', label: 'personagem brasileiro', t: [
+    'Mônica (personagem)', 'Cebolinha (personagem)', 'Magali (personagem)', 'Cascão', 'Chico Bento', 'Emília (personagem)', 'Peixonauta', 'O Show da Luna!', 'Irmão do Jorel',
+    'Chaves (personagem)', 'Seu Madruga', 'Quico', 'Dona Florinda', 'Professor Girafales', 'Senhor Barriga',
+    'Didi Mocó', 'Mussum', 'Louro José', 'Zé Gotinha', 'Saci', 'Curupira', 'Mula sem cabeça', 'Boitatá',
+    'Pererê',
+  ] },
+  memesbr: { src: 'wiki', lang: 'pt', label: 'meme BR', t: [
+    'Faustão', 'Silvio Santos', 'Inês Brasil', 'Gretchen', 'Xuxa', 'Ana Maria Braga', 'Galvão Bueno', 'Ronaldinho Gaúcho',
+    'Tiririca', 'Datena', 'Ratinho', 'Pedro Bial', 'Mr. Catra', 'Casimiro (streamer)', 'Whindersson Nunes', 'Tirullipa',
+    'Caneta Azul', 'Clodovil Hernandes', 'Anitta', 'Neymar', 'Pelé', 'Seu Jorge', 'É o Tchan!',
+    'Chaves (personagem)', 'Seu Madruga', 'Louro José', 'Didi Mocó', 'Mussum', 'Gil do Vigor', 'Juliette Freire', 'Grazi Massafera',
+    'Craque Neto', 'Vampeta', 'Romário', 'Joelma', 'Pabllo Vittar', 'Gusttavo Lima', 'Luísa Sonza', 'Ludmilla', 'Felipe Neto',
+    'Luciano Huck', 'Rodrigo Faro', 'Ronaldo Nazário', 'Vini Jr.', 'Cid Moreira',
+    'Supla', 'Falcão (cantor)', 'Sidney Magal', 'Reginaldo Rossi', 'Agnaldo Timóteo', 'Latino (cantor)', 'MC Daleste',
+  ] },
   memes: { src: 'imgflip' },
   arte: { src: 'commons', q: ['Mona Lisa', 'The Starry Night', 'The Scream Munch', 'Girl with a Pearl Earring', 'The Great Wave off Kanagawa', 'The Birth of Venus Botticelli', 'American Gothic', 'Van Gogh Sunflowers', 'The Persistence of Memory', 'Las Meninas', 'Water Lilies Monet', 'The Kiss Klimt', 'Self-portrait Van Gogh', 'Bal du moulin de la Galette', 'The Night Watch Rembrandt', 'Liberty Leading the People', 'The Garden of Earthly Delights', 'Napoleon Crossing the Alps', 'A Sunday on La Grande Jatte', 'Independência ou Morte Pedro Américo'] },
   espaco: { src: 'nasa', q: ['nebula', 'astronaut spacewalk', 'galaxy', 'Mars rover', 'Saturn', 'rocket launch', 'Earth from space', 'Moon surface', 'Jupiter', 'space station'] },
@@ -146,6 +177,41 @@ async function fromCommons(query, used) {
   return { ...img, key: 'commons:' + p.title, credit: `Foto: ${autor} · ${lic} · Wikimedia Commons` };
 }
 
+const wikiCache = new Map(); // lang|título -> { url, nome, ok }
+
+async function fromWikipedia(lang, titles, label, used) {
+  // Imagem principal do artigo da Wikipédia (inclui artes oficiais de personagens). Descarta logos e imagens pequenas.
+  const cand = titles.filter((t) => !used.has(`wiki:${lang}:${t}`));
+  if (!cand.length) throw new Error('sem-resultado');
+  const sample = [];
+  const pool = [...cand];
+  while (sample.length < 12 && pool.length) sample.push(pool.splice(rand(pool.length), 1)[0]);
+  const missing = sample.filter((t) => !wikiCache.has(`${lang}|${t}`));
+  if (missing.length) {
+    const params = new URLSearchParams({
+      action: 'query', format: 'json', prop: 'pageimages', piprop: 'thumbnail|name', pithumbsize: '1100', pilicense: 'any',
+      titles: missing.join('|'), redirects: '1',
+    });
+    const data = await getJson(`https://${lang}.wikipedia.org/w/api.php?${params}`);
+    const back = new Map(); // título final -> título pedido
+    for (const r of [...(data.query?.normalized || []), ...(data.query?.redirects || [])]) back.set(r.to, back.get(r.from) || r.from);
+    for (const pg of Object.values(data.query?.pages || {})) {
+      const asked = back.get(pg.title) || pg.title;
+      const th = pg.thumbnail;
+      const ok = !!th && Math.min(th.width, th.height) >= 140 && Math.max(th.width, th.height) >= 240 && th.width / th.height < 2.6 && th.height / th.width < 2.4 &&
+        !/logo|logotipo|wordmark|title[ _]card|_title\b/i.test(pg.pageimage || '');
+      wikiCache.set(`${lang}|${asked}`, { ok, url: th?.source, nome: pg.title.replace(/ \(.*\)$/, '') });
+    }
+    for (const t of missing) if (!wikiCache.has(`${lang}|${t}`)) wikiCache.set(`${lang}|${t}`, { ok: false });
+  }
+  const good = sample.filter((t) => wikiCache.get(`${lang}|${t}`)?.ok);
+  if (!good.length) throw new Error('sem-resultado');
+  const t = pick(good);
+  const w = wikiCache.get(`${lang}|${t}`);
+  const img = await fetchImage(w.url);
+  return { ...img, key: `wiki:${lang}:${t}`, credit: `${w.nome} (${label}) · imagem: Wikipédia` };
+}
+
 let memeCache = { at: 0, list: [] };
 async function fromImgflip(used) {
   // Os 100 modelos de meme mais usados no Imgflip.
@@ -247,6 +313,7 @@ export async function randomPhoto(theme, used) {
   const q = th.q ? pick(th.q) : null;
   const tries = [];
   if (th.src === 'imgflip') tries.push(() => fromImgflip(used));
+  if (th.src === 'wiki') tries.push(() => fromWikipedia(th.lang, th.t, th.label, used), () => fromWikipedia(th.lang, th.t, th.label, used));
   if (th.src === 'aic') tries.push(() => fromArtInstitute(used), () => fromCommons('oil painting museum', used));
   if (th.src === 'nasa') tries.push(() => fromNasa(q, used), () => fromCommons(q, used));
   if (th.src === 'commons') {
@@ -254,6 +321,7 @@ export async function randomPhoto(theme, used) {
     tries.push(() => fromCommons(q, used), () => fromCommons(pick(th.q), used));
     if (process.env.UNSPLASH_ACCESS_KEY) tries.push(() => fromUnsplash(q, used));
   }
+  if (th.src === 'wiki') tries.push(() => fromImgflip(used));
   tries.push(() => fromLoremFlickr((q || t).split(' ')[0], used), () => fromPicsum(used));
   const img = await firstOk(tries);
   return { ...img, theme: t };

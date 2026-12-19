@@ -41,12 +41,15 @@ export function placedBox(pl, aspect) {
   return { x: pl.cx - bw / 2, y: pl.cy - bh / 2, w: bw, h: bh };
 }
 
+/** A área de cada jogador é um retângulo { x, y, w, h }. */
+export const inArea = (s, x, y) => !!s && x >= s.x && x < s.x + s.w && y >= s.y && y < s.y + s.h;
+
 class Layer {
   constructor(strip) {
     this.strip = strip;
-    this.canvas = mk(strip.w, H);
+    this.canvas = mk(strip.w, strip.h);
     this.ctx = this.canvas.getContext('2d', { willReadFrequently: true });
-    this.temp = mk(strip.w, H);
+    this.temp = mk(strip.w, strip.h);
     this.tctx = this.temp.getContext('2d');
     this.active = new Map();
     this.pool = [];
@@ -54,7 +57,7 @@ class Layer {
   }
 
   getCanvas() {
-    const c = this.pool.pop() || mk(this.strip.w, H);
+    const c = this.pool.pop() || mk(this.strip.w, this.strip.h);
     c.getContext('2d').clearRect(0, 0, c.width, c.height);
     return c;
   }
@@ -75,7 +78,7 @@ class Layer {
 
   begin(op) {
     const c = this.getCanvas();
-    const r = new StrokeRenderer(c.getContext('2d'), op.meta, op.sid, this.strip.x);
+    const r = new StrokeRenderer(c.getContext('2d'), op.meta, op.sid, this.strip.x, this.strip.y);
     r.add(op.pts);
     this.active.set(op.sid, { op, c, r });
   }
@@ -97,12 +100,12 @@ class Layer {
   }
 
   drawOp(op) {
-    if (op.k === 'fill') floodFill(this.ctx, op.x - this.strip.x, op.y, op.color, op.alpha, op.tol, op.mode);
-    else if (op.k === 'clear') this.ctx.clearRect(0, 0, this.canvas.width, H);
+    if (op.k === 'fill') floodFill(this.ctx, op.x - this.strip.x, op.y - this.strip.y, op.color, op.alpha, op.tol, op.mode);
+    else if (op.k === 'clear') this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
   }
 
   replay() {
-    this.ctx.clearRect(0, 0, this.canvas.width, H);
+    this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
     for (const a of this.active.values()) if (this.pool.length < 3) this.pool.push(a.c);
     this.active.clear();
     const scratch = this.getCanvas();
@@ -110,8 +113,8 @@ class Layer {
     for (const op of this.model.ops) {
       if (op.k === 'stroke') {
         if (op.done) {
-          sctx.clearRect(0, 0, scratch.width, H);
-          renderWholeStroke(sctx, op, this.strip.x);
+          sctx.clearRect(0, 0, scratch.width, scratch.height);
+          renderWholeStroke(sctx, op, this.strip.x, this.strip.y);
           this.compose(this.ctx, scratch, op.meta);
         } else {
           this.begin(op);
@@ -130,14 +133,14 @@ class Layer {
 
   draw(target) {
     if (!this.active.size) {
-      target.drawImage(this.canvas, this.strip.x, 0);
+      target.drawImage(this.canvas, this.strip.x, this.strip.y);
       return;
     }
     const t = this.tctx;
-    t.clearRect(0, 0, this.temp.width, H);
+    t.clearRect(0, 0, this.temp.width, this.temp.height);
     t.drawImage(this.canvas, 0, 0);
     for (const a of this.active.values()) this.compose(t, a.c, a.op.meta);
-    target.drawImage(this.temp, this.strip.x, 0);
+    target.drawImage(this.temp, this.strip.x, this.strip.y);
   }
 
   hasActive() {
@@ -167,6 +170,7 @@ export class Board {
     this.compare = 'sobrepor'; // 'sobrepor' (foto transparente por cima) | 'cortina'
     this.overlayAlpha = 0.3;
     this.overlayT0 = 0;
+    this.after = null; // foto que fica transparente nos primeiros segundos do desenho
     this.cursors = new Map();
     this.hover = null;
     this.stroke = null;
@@ -186,6 +190,7 @@ export class Board {
 
   animating() {
     if (this.photoMode === 'memo') return true;
+    if (this.after) return true;
     if (this.curtainAnim) return true;
     if (this.photoMode === 'reveal' && performance.now() - this.overlayT0 < 1600) return true;
     for (const l of this.layers.values()) if (l.hasActive()) return true;
@@ -195,7 +200,7 @@ export class Board {
   // ---------- estado ----------
 
   setRound(round, strips) {
-    const key = round + ':' + strips.map((s) => `${s.pid}@${s.x}`).join(',');
+    const key = round + ':' + strips.map((s) => `${s.pid}@${s.x},${s.y},${s.w}`).join(',');
     if (key === this.stripKey) return;
     this.stripKey = key;
     this.round = round;
@@ -294,7 +299,7 @@ export class Board {
 
   clearPhoto() {
     // A referência à foto é descartada ao fim da fase.
-    if (this.photo && this.photo.close) {
+    if (this.photo && this.photo.close && this.photo !== this.after?.img) {
       try { this.photo.close(); } catch { /* já fechada */ }
     }
     this.photo = null;
@@ -302,6 +307,15 @@ export class Board {
     this.placement = null;
     this.photoMode = null;
     this.dirty = true;
+  }
+
+  /** Mantém a foto transparente por alguns segundos depois da memorização, para começar a desenhar por cima. */
+  fadeOutPhoto(ms = 2000) {
+    if (this.photo && this.placement && !reduceMotion()) {
+      this.after = { img: this.photo, placement: this.placement, t0: performance.now(), ms };
+      this.photo = null; // não fechar: o rastro ainda usa a imagem
+    }
+    this.clearPhoto();
   }
 
   sweepCurtain() {
@@ -350,6 +364,7 @@ export class Board {
     const showLayers = ['desenho', 'revelacao', 'votacao', 'resultado'].includes(p);
     if (showLayers) {
       if (this.photoMode === 'ghost' && this.photo && this.ghost > 0) drawPlaced(c, this.photo, this.placement, this.ghost / 100);
+      if (this.after) this.renderAfter(c, now);
       for (const l of this.layers.values()) l.draw(c);
     }
 
@@ -362,10 +377,23 @@ export class Board {
     if (p === 'desenho') this.renderCursors(c, now);
   }
 
+  renderAfter(c, now) {
+    const a = this.after;
+    const t = now - a.t0;
+    const fadeMs = 600;
+    if (this.phase !== 'desenho' || t > a.ms + fadeMs) {
+      if (a.img.close) try { a.img.close(); } catch { /* já fechada */ }
+      this.after = null;
+      return;
+    }
+    const k = t < a.ms ? 1 : 1 - (t - a.ms) / fadeMs;
+    drawPlaced(c, a.img, a.placement, 0.35 * k);
+  }
+
   renderMemo(c, now) {
     const t = now - this.memoT0;
     const left = this.memoEnd ? this.memoEnd - Date.now() : Infinity;
-    const fade = Math.max(0, Math.min(1, left / 450)); // "desbota" para o papel no fim
+    const fade = 0.35 + 0.65 * Math.max(0, Math.min(1, left / 450)); // desbota até ficar transparente
     const dimmed = this.dim ? 0.12 : 1;
     if (!this.plates) {
       drawPlaced(c, this.photo, this.placement, Math.min(1, t / 200) * fade * dimmed);
@@ -449,11 +477,29 @@ export class Board {
     c.strokeStyle = INK_HEX.azul;
     c.lineWidth = 3;
     c.setLineDash([14, 10]);
-    for (const s of this.strips.slice(1)) {
+    const boxes = this.strips.some((s) => s.h < H);
+    if (!boxes) {
+      for (const s of this.strips.slice(1)) {
+        c.beginPath();
+        c.moveTo(s.x, 0);
+        c.lineTo(s.x, H);
+        c.stroke();
+      }
+    } else {
+      // fora das áreas dos jogadores fica apagado (não conta para ninguém)
+      c.save();
       c.beginPath();
-      c.moveTo(s.x, 0);
-      c.lineTo(s.x, H);
-      c.stroke();
+      c.rect(0, 0, W, H);
+      for (const s of this.strips) c.rect(s.x + s.w, s.y, -s.w, s.h);
+      c.clip('evenodd');
+      c.fillStyle = this.phase === 'desenho' ? PAPEL : 'rgba(220,222,216,.72)';
+      c.fillRect(0, 0, W, H);
+      c.strokeStyle = 'rgba(0,0,0,.12)';
+      c.setLineDash([]);
+      c.lineWidth = 2;
+      for (let d = -H; d < W; d += 28) { c.beginPath(); c.moveTo(d, H); c.lineTo(d + H, 0); c.stroke(); }
+      c.restore();
+      for (const s of this.strips) c.strokeRect(s.x + 1.5, s.y + 1.5, s.w - 3, s.h - 3);
     }
     c.restore();
   }
@@ -487,7 +533,7 @@ export class Board {
       const r = Math.max(1, t.tool === 'lapis' ? t.pencil / 2 : t.size / 2);
       c.save();
       c.beginPath();
-      c.rect(me.x, 0, me.w, H);
+      c.rect(me.x, me.y, me.w, me.h);
       c.clip();
       c.lineWidth = 2;
       c.strokeStyle = '#000';
@@ -511,8 +557,8 @@ export class Board {
     return { x: ((e.clientX - r.left) / r.width) * W, y: ((e.clientY - r.top) / r.height) * H };
   }
 
-  stripAt(x) {
-    return this.strips.find((s) => x >= s.x && x < s.x + s.w) || null;
+  stripAt(x, y) {
+    return this.strips.find((s) => inArea(s, x, y)) || null;
   }
 
   pressureOf(e) {
@@ -559,7 +605,7 @@ export class Board {
       }
       if (!this.hooks.canDraw()) return;
       const me = this.myStrip();
-      if (!me || pt.x < me.x || pt.x >= me.x + me.w) return; // faixa alheia: clique ignorado
+      if (!inArea(me, pt.x, pt.y)) return; // área alheia: clique ignorado
       if (e.button !== 0 && e.pointerType === 'mouse') return;
       const t = this.hooks.tools();
       const tool = e.altKey ? 'contagotas' : t.tool;
@@ -602,7 +648,7 @@ export class Board {
         return;
       }
       const me = this.myStrip();
-      const inMine = me && pt.x >= me.x && pt.x < me.x + me.w;
+      const inMine = inArea(me, pt.x, pt.y);
       this.hover = inMine ? pt : null;
       if (this.phase === 'desenho') this.dirty = true;
       if (inMine && this.phase === 'desenho' && performance.now() - this.lastCursorSent > 50) {
@@ -663,7 +709,7 @@ export class Board {
 
   clampPt(pt, strip, p) {
     const x = Math.min(strip.x + strip.w, Math.max(strip.x, pt.x));
-    const y = Math.min(H, Math.max(0, pt.y));
+    const y = Math.min(strip.y + strip.h, Math.max(strip.y, pt.y));
     return [Math.round(x * 10) / 10, Math.round(y * 10) / 10, Math.round(p * 100) / 100];
   }
 
@@ -672,7 +718,7 @@ export class Board {
     const layer = me && this.layers.get(me.pid);
     if (!layer) return;
     const lx = Math.min(me.w - 1, Math.max(0, Math.floor(pt.x - me.x)));
-    const d = layer.ctx.getImageData(lx, Math.min(H - 1, Math.floor(pt.y)), 1, 1).data;
+    const d = layer.ctx.getImageData(lx, Math.min(me.h - 1, Math.max(0, Math.floor(pt.y - me.y))), 1, 1).data;
     const hex = d[3] < 10 ? PAPEL : '#' + [d[0], d[1], d[2]].map((v) => v.toString(16).padStart(2, '0')).join('').toUpperCase();
     this.hooks.onPick?.(hex);
   }
@@ -685,7 +731,7 @@ export class Board {
     else if (p === 'escolha' && this.photoMode === 'preview' && this.hooks.isChooser()) cur = this.dragPhoto ? 'grabbing' : 'grab';
     else if (this.compare === 'cortina' && this.photoMode === 'reveal' && ['revelacao', 'votacao', 'resultado'].includes(p)) cur = 'ew-resize';
     else if (p === 'desenho') {
-      const s = this.stripAt(pt.x);
+      const s = this.stripAt(pt.x, pt.y);
       const mine = s && s.pid === this.hooks.myId();
       if (s && !mine) cur = CURSOR_CADEADO;
       else if (mine && this.hooks.canDraw()) {

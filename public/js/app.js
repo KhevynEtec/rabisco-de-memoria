@@ -1,4 +1,4 @@
-import { Board, W, INK_HEX, PAPEL, placedBox } from './board.js';
+import { Board, W, H, INK_HEX, PAPEL, placedBox } from './board.js';
 import { SHAPE_INFO, StrokeRenderer } from './brushes.js';
 import { SHAPES } from './oplog.js';
 import { ColorPicker } from './colorpicker.js';
@@ -21,7 +21,7 @@ const INKS = [
 const THEMES = {
   animais: 'Animais', filhotes: 'Filhotes', comida: 'Comida', lugares: 'Lugares', monumentos: 'Monumentos',
   objetos: 'Objetos do dia a dia', veiculos: 'Veículos', plantas: 'Plantas', jogos: 'Jogos e brinquedos',
-  personagens: 'Personagens e fantasias', memes: 'Memes', arte: 'Arte famosa', espaco: 'Espaço',
+  personagens: 'Fantasias e bonecos', desenhos: 'Personagens de desenho e games', turma: 'Personagens brasileiros', memesbr: 'Memes BR', memes: 'Memes gringos', arte: 'Arte famosa', espaco: 'Espaço',
   esportes: 'Esportes', dinossauros: 'Dinossauros', musica: 'Música', profissoes: 'Profissões', surpresa: 'Surpresa',
 };
 const PHASE_TEXT = {
@@ -280,7 +280,11 @@ socket.on('foto:mostrar', async (msg) => {
     tryCapture();
   }
 });
-socket.on('foto:esconder', () => board.clearPhoto());
+socket.on('foto:esconder', () => {
+  // Saindo da memorização: a foto fica transparente uns 2 s para começar a desenhar por cima.
+  if (board.photoMode === 'memo') board.fadeOutPhoto(2000);
+  else board.clearPhoto();
+});
 
 function tryCapture() {
   const st = S.st;
@@ -479,14 +483,15 @@ function renderStripLabels() {
   faixas.innerHTML = st.strips.map((s) => {
     const p = player(s.pid);
     const left = (s.x / W) * 100;
+    const top = (s.y / H) * 100;
     const width = (s.w / W) * 100;
     let notice = '';
     if (st.phase === 'desenho') {
       if (!p) notice = 'Faixa livre: quem desenhava saiu.';
       else if (!p.connected) notice = `${esc(p.name)} saiu. Esperando 30 s para voltar.`;
     }
-    return `<div class="etiqueta-faixa" style="left:${left}%"><span class="marca tinta-${p?.ink || 'verde'}"></span>faixa ${esc(p?.name || 'livre')}</div>
-      ${notice ? `<div class="aviso-faixa" style="left:${left}%;width:calc(${width}% - 20px)">${notice}</div>` : ''}`;
+    return `<div class="etiqueta-faixa" style="left:${left}%;top:calc(${top}% + 8px)"><span class="marca tinta-${p?.ink || 'verde'}"></span>faixa ${esc(p?.name || 'livre')}</div>
+      ${notice ? `<div class="aviso-faixa" style="left:${left}%;top:${top + ((s.h / H) * 100) * 0.4}%;width:calc(${width}% - 20px)">${notice}</div>` : ''}`;
   }).join('');
 }
 
@@ -527,7 +532,7 @@ function enterPhase(phase) {
   } else if (phase === 'votacao') {
     fase.innerHTML = `<span class="credito" data-credito></span><div class="votos-colunas">${st.strips.map((s) => {
       const mine = s.pid === S.me;
-      return `<div class="voto-coluna" style="width:${(s.w / W) * 100}%">
+      return `<div class="voto-coluna" style="${areaStyle(s)}">
         ${mine ? '<span class="sua-faixa">Sua faixa</span>' : `
           <button class="bt clicavel fiel" data-voto="fiel" data-pid="${s.pid}" aria-pressed="false">Mais fiel</button>
           <button class="bt clicavel engracada" data-voto="engracada" data-pid="${s.pid}" aria-pressed="false">Mais engraçada</button>`}
@@ -548,7 +553,7 @@ function enterPhase(phase) {
     const t = st.tally || {};
     fase.innerHTML = `<div class="votos-colunas">${st.strips.map((s) => {
       const v = t[s.pid] || { fiel: 0, engracada: 0 };
-      return `<div class="voto-coluna voto-resultado" style="width:${(s.w / W) * 100}%">
+      return `<div class="voto-coluna voto-resultado" style="${areaStyle(s)}">
         <div class="carimbo fiel entra">★ ${v.fiel} fiel</div>
         <div class="carimbo graca entra" style="animation-delay:.15s">☺ ${v.engracada} engraçada</div>
       </div>`;
@@ -803,18 +808,24 @@ $('#bt-confirmar-foto').addEventListener('click', () => {
   socket.emit('foto:definir', { cx, cy, w, rot, aspect });
 });
 
+function areaStyle(s) {
+  const pct = (v, t) => (v / t) * 100 + '%';
+  return `left:${pct(s.x, W)};top:${pct(s.y, H)};width:${pct(s.w, W)};height:${pct(s.h, H)}${s.h < H ? ';border:2px dashed rgba(0,120,191,.6)' : ''}`;
+}
+
 function updateRuler() {
   const st = S.st;
   const pl = S.placement;
   if (!st || !pl) return;
   const box = placedBox(pl, pl.aspect);
-  const ideal = 100 / st.strips.length;
+  // Quanto da área de cada jogador a foto cobre.
   $('#regua').innerHTML = st.strips.map((s) => {
-    const ov = Math.max(0, Math.min(s.x + s.w, box.x + box.w) - Math.max(s.x, box.x));
-    const pct = Math.round((ov / box.w) * 100);
+    const ox = Math.max(0, Math.min(s.x + s.w, box.x + box.w) - Math.max(s.x, box.x));
+    const oy = Math.max(0, Math.min(s.y + s.h, box.y + box.h) - Math.max(s.y, box.y));
+    const pct = Math.round(((ox * oy) / (s.w * s.h)) * 100);
     const p = player(s.pid);
-    return `<div class="regua-seg ${pct < ideal * 0.5 ? 'pouco' : ''}" style="width:${(s.w / W) * 100}%">
-      <div class="barra tinta-${p?.ink || 'verde'}" style="width:${Math.min(100, (ov / s.w) * 100)}%"></div>
+    return `<div class="regua-seg ${pct < 50 ? 'pouco' : ''}" style="width:${100 / st.strips.length}%">
+      <div class="barra tinta-${p?.ink || 'verde'}" style="width:${pct}%"></div>
       <span>${esc(p?.name || '')} ${pct}%</span></div>`;
   }).join('');
 }

@@ -58,13 +58,14 @@ export class StrokeRenderer {
    * @param ctx contexto do canvas do traço (coordenadas locais da faixa)
    * @param meta { tool, shape, color, alpha, size, hard }
    * @param sid id do traço (semente do aleatório)
-   * @param ox deslocamento x da faixa no canvas inteiro
+   * @param ox, oy deslocamento da área do jogador no canvas inteiro
    */
-  constructor(ctx, meta, sid, ox) {
+  constructor(ctx, meta, sid, ox, oy = 0) {
     this.ctx = ctx;
     this.m = meta;
     this.rand = rng(hash(sid));
     this.ox = ox;
+    this.oy = oy;
     this.last = null;
     this.rem = 0;
     this.angle = 0;
@@ -75,7 +76,7 @@ export class StrokeRenderer {
   add(pts) {
     for (const p of pts) {
       const x = p[0] - this.ox;
-      const y = p[1];
+      const y = p[1] - this.oy;
       const pr = p[2] ?? 1;
       if (!this.last) {
         this.last = [x, y, pr];
@@ -235,7 +236,7 @@ export class StrokeRenderer {
 }
 
 /** Desenha um traço completo de uma vez (usado no replay). */
-export function renderWholeStroke(ctx, op, ox) {
-  const r = new StrokeRenderer(ctx, op.meta, op.sid, ox);
+export function renderWholeStroke(ctx, op, ox, oy = 0) {
+  const r = new StrokeRenderer(ctx, op.meta, op.sid, ox, oy);
   r.add(op.pts);
 }

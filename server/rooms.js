@@ -329,12 +329,8 @@ class Room {
     if (this.round >= this.settings.rounds) return this.toGallery();
     this.resetRound();
     this.round++;
-    // Faixas de largura idêntica, uma por jogador conectado (ordem de entrada).
-    const n = players.length;
-    this.strips = players.map((p, i) => {
-      const x = Math.round((i * W) / n);
-      return { pid: p.id, x, w: Math.round(((i + 1) * W) / n) - x };
-    });
+    // Áreas de tamanho idêntico, uma por jogador conectado (ordem de entrada).
+    this.strips = layoutAreas(players.length).map((a, i) => ({ pid: players[i].id, ...a }));
     for (const s of this.strips) this.models.set(s.pid, createModel());
 
     if (this.settings.mode === 'escolha') {
@@ -536,7 +532,7 @@ class Room {
     if (this.phase !== 'desenho' || !pos) return;
     const strip = this.strips.find((s) => s.pid === player.id);
     if (!strip || !isNum(pos.x) || !isNum(pos.y)) return;
-    if (pos.x < strip.x || pos.x > strip.x + strip.w || pos.y < 0 || pos.y > H) return;
+    if (pos.x < strip.x || pos.x > strip.x + strip.w || pos.y < strip.y || pos.y > strip.y + strip.h) return;
     socket.to(this.channel).volatile.emit('cursor', { pid: player.id, x: pos.x, y: pos.y });
   }
 
@@ -607,6 +603,23 @@ class Room {
   }
 }
 
+/** 3 jogadores: pirâmide de três caixas iguais. Outros: faixas verticais de mesma largura. */
+export function layoutAreas(n) {
+  if (n === 3) {
+    const w = 640;
+    const h = H / 2;
+    return [
+      { x: (W - w) / 2, y: 0, w, h },
+      { x: W / 2 - w, y: h, w, h },
+      { x: W / 2, y: h, w, h },
+    ];
+  }
+  return Array.from({ length: n }, (_, i) => {
+    const x = Math.round((i * W) / n);
+    return { x, y: 0, w: Math.round(((i + 1) * W) / n) - x, h: H };
+  });
+}
+
 function validPts(pts, strip) {
   if (!Array.isArray(pts) || pts.length > 600) return null;
   const out = [];
@@ -615,7 +628,7 @@ function validPts(pts, strip) {
     const [x, y] = p;
     const pr = isNum(p[2]) ? Math.min(1, Math.max(0, p[2])) : 1;
     // Coordenadas fora da faixa do remetente são descartadas: isso impede trapaça via console.
-    if (x < strip.x || x > strip.x + strip.w || y < 0 || y > H) return null;
+    if (x < strip.x || x > strip.x + strip.w || y < strip.y || y > strip.y + strip.h) return null;
     out.push([Math.round(x * 10) / 10, Math.round(y * 10) / 10, Math.round(pr * 100) / 100]);
   }
   return out;
@@ -643,7 +656,7 @@ function validateMsg(m, strip) {
       return sidOk ? { k: 'e', sid: m.sid } : null;
     case 'f': {
       if (!sidOk || !isNum(m.x) || !isNum(m.y) || !HEX.test(m.color)) return null;
-      if (m.x < strip.x || m.x >= strip.x + strip.w || m.y < 0 || m.y >= H) return null;
+      if (m.x < strip.x || m.x >= strip.x + strip.w || m.y < strip.y || m.y >= strip.y + strip.h) return null;
       if (!isNum(m.alpha) || m.alpha < 0.01 || m.alpha > 1) return null;
       if (!isNum(m.tol) || m.tol < 0 || m.tol > 100) return null;
       const mode = m.mode === 'cor' ? 'cor' : 'area';
