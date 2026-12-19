@@ -171,6 +171,9 @@ export class Board {
     this.overlayAlpha = 0.3;
     this.overlayT0 = 0;
     this.after = null; // foto que fica transparente nos primeiros segundos do desenho
+    this.variant = 'classico'; // modo de jogo da rodada
+    this.fx = mk(W, H); // camada onde a foto da memorização é montada antes do efeito do modo
+    this.fxCtx = this.fx.getContext('2d');
     this.cursors = new Map();
     this.hover = null;
     this.stroke = null;
@@ -208,6 +211,12 @@ export class Board {
     this.layers = new Map(strips.map((s) => [s.pid, new Layer(s)]));
     this.cursors.clear();
     this.stroke = null;
+    this.dirty = true;
+  }
+
+  setVariant(v) {
+    if (v === this.variant) return;
+    this.variant = v || 'classico';
     this.dirty = true;
   }
 
@@ -311,7 +320,7 @@ export class Board {
 
   /** Mantém a foto transparente por alguns segundos depois da memorização, para começar a desenhar por cima. */
   fadeOutPhoto(ms = 2000) {
-    if (this.photo && this.placement && !reduceMotion()) {
+    if (this.photo && this.placement && !reduceMotion() && this.variant !== 'lanterna') {
       this.after = { img: this.photo, placement: this.placement, t0: performance.now(), ms };
       this.photo = null; // não fechar: o rastro ainda usa a imagem
     }
@@ -358,14 +367,16 @@ export class Board {
     if (this.photoMode === 'preview' && this.photo) {
       drawPlaced(c, this.photo, this.placement);
     } else if (this.photoMode === 'memo' && this.photo) {
-      this.renderMemo(c, now);
+      this.withVariant(c, now, true, (fc) => this.renderMemo(fc, now));
     }
 
     const showLayers = ['desenho', 'revelacao', 'votacao', 'resultado'].includes(p);
     if (showLayers) {
       if (this.photoMode === 'ghost' && this.photo && this.ghost > 0) drawPlaced(c, this.photo, this.placement, this.ghost / 100);
-      if (this.after) this.renderAfter(c, now);
-      for (const l of this.layers.values()) l.draw(c);
+      if (this.after) this.withVariant(c, now, false, (fc) => this.renderAfter(fc, now));
+      // Às cegas: ninguém vê os traços até a revelação.
+      if (!(this.variant === 'cego' && p === 'desenho')) for (const l of this.layers.values()) l.draw(c);
+      else this.renderBlind(c);
     }
 
     if (this.photoMode === 'reveal' && this.photo && showLayers && p !== 'desenho') {
@@ -375,6 +386,83 @@ export class Board {
 
     if (['sorteio', 'escolha', 'memorizacao', 'desenho'].includes(p)) this.renderDividers(c);
     if (p === 'desenho') this.renderCursors(c, now);
+  }
+
+  /** Monta a foto numa camada à parte e aplica o efeito do modo de jogo ao passar para o quadro. */
+  withVariant(c, now, paper, draw) {
+    const v = this.variant;
+    if (!['espelho', 'lanterna', 'quebra-cabeca', 'escondido'].includes(v)) return draw(c);
+    const fc = this.fxCtx;
+    fc.setTransform(1, 0, 0, 1, 0, 0);
+    fc.globalAlpha = 1;
+    fc.globalCompositeOperation = 'source-over';
+    fc.clearRect(0, 0, W, H);
+    if (paper) { fc.fillStyle = PAPEL; fc.fillRect(0, 0, W, H); }
+    draw(fc);
+    c.save();
+    if (v === 'espelho') {
+      c.translate(W, 0);
+      c.scale(-1, 1);
+      c.drawImage(this.fx, 0, 0);
+    } else if (v === 'lanterna') {
+      // um círculo de luz passeia pela foto
+      const t = (now - this.memoT0) / 1000;
+      const x = W / 2 + (W / 2 - 170) * Math.sin(t * 1.15);
+      const y = H / 2 + (H / 2 - 150) * Math.sin(t * 1.7 + 0.8);
+      const g = c.createRadialGradient(x, y, 120, x, y, 210);
+      c.beginPath();
+      c.arc(x, y, 210, 0, Math.PI * 2);
+      c.clip();
+      c.drawImage(this.fx, 0, 0);
+      g.addColorStop(0, 'rgba(220,222,216,0)');
+      g.addColorStop(1, 'rgba(220,222,216,1)');
+      c.fillStyle = g;
+      c.fillRect(x - 210, y - 210, 420, 420);
+    } else if (v === 'quebra-cabeca') {
+      // cada área mostra o pedaço de outra: descubra onde fica o seu
+      const n = this.strips.length;
+      this.strips.forEach((d, i) => {
+        const src = this.strips[(i + 1) % n];
+        c.drawImage(this.fx, src.x, src.y, src.w, src.h, d.x, d.y, d.w, d.h);
+      });
+    } else {
+      c.drawImage(this.fx, 0, 0);
+    }
+    c.restore();
+    if (v === 'escondido') this.coverMine(c);
+  }
+
+  /** Sem a sua: a área do próprio jogador fica tapada na memorização. */
+  coverMine(c) {
+    const me = this.myStrip();
+    if (!me) return;
+    c.save();
+    c.fillStyle = PAPEL;
+    c.fillRect(me.x, me.y, me.w, me.h);
+    c.beginPath();
+    c.rect(me.x, me.y, me.w, me.h);
+    c.clip();
+    c.strokeStyle = 'rgba(0,0,0,.18)';
+    c.lineWidth = 3;
+    for (let d = me.x - me.h; d < me.x + me.w; d += 26) { c.beginPath(); c.moveTo(d, me.y + me.h); c.lineTo(d + me.h, me.y); c.stroke(); }
+    c.fillStyle = '#000';
+    c.font = '400 46px "Bagel Fat One", system-ui';
+    c.textAlign = 'center';
+    c.textBaseline = 'middle';
+    c.fillText('?', me.x + me.w / 2, me.y + me.h / 2 - 26);
+    c.font = '700 26px "Bricolage Grotesque", system-ui';
+    c.fillText('a sua parte está escondida', me.x + me.w / 2, me.y + me.h / 2 + 26);
+    c.restore();
+  }
+
+  /** Às cegas: em vez dos traços, só um aviso em cada área. */
+  renderBlind(c) {
+    c.save();
+    c.fillStyle = 'rgba(0,0,0,.35)';
+    c.font = '700 24px "Bricolage Grotesque", system-ui';
+    c.textAlign = 'center';
+    for (const s of this.strips) c.fillText('às cegas: o desenho aparece na revelação', s.x + s.w / 2, s.y + s.h - 24);
+    c.restore();
   }
 
   renderAfter(c, now) {

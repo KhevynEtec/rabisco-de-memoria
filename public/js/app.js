@@ -24,6 +24,17 @@ const THEMES = {
   personagens: 'Fantasias e bonecos', desenhos: 'Personagens de desenho e games', turma: 'Personagens brasileiros', memesbr: 'Memes BR', memes: 'Memes gringos', arte: 'Arte famosa', espaco: 'Espaço',
   esportes: 'Esportes', dinossauros: 'Dinossauros', musica: 'Música', profissoes: 'Profissões', surpresa: 'Surpresa',
 };
+const VARIANTS = {
+  classico: { nome: 'Clássico', desc: 'Olha a foto, ela some, cada um desenha a sua parte.' },
+  cego: { nome: 'Às cegas', desc: 'Ninguém vê os traços enquanto desenha. Tudo aparece só na revelação.' },
+  lanterna: { nome: 'Lanterna', desc: 'Na memorização só aparece um círculo da foto, passeando pela tela feito uma lanterna.' },
+  espelho: { nome: 'Espelho', desc: 'A foto aparece espelhada. Desenhe do lado certo!' },
+  escondido: { nome: 'Sem a sua', desc: 'Sua parte fica tapada na memorização. Adivinhe pelo que está em volta.' },
+  'uma-cor': { nome: 'Uma tinta só', desc: 'Cada um só tem a sua tinta, preto e branco.' },
+  relampago: { nome: 'Relâmpago', desc: '2 segundos para olhar e no máximo 30 para desenhar.' },
+  'quebra-cabeca': { nome: 'Quebra-cabeça', desc: 'Na memorização os pedaços da foto aparecem trocados de lugar. Descubra qual é o seu.' },
+  surpresa: { nome: 'Surpresa', desc: 'Um modo diferente sorteado a cada rodada.' },
+};
 const PHASE_TEXT = {
   sorteio: 'Sorteando…',
   escolha: 'para escolher a foto',
@@ -345,6 +356,12 @@ function buildConfig() {
           <label class="opcao-modo"><input type="radio" name="modo" value="aleatorio"><b>Aleatório</b><small>O jogo sorteia uma foto de um dos temas marcados.</small></label>
         </div>
       </div>
+      <div class="ficha ficha-variante">
+        <span class="rotulo">Modo de jogo</span>
+        <div class="variantes-lista">
+          ${Object.entries(VARIANTS).map(([k, v]) => `<label class="variante-chip" title="${v.desc}"><input type="radio" name="variante" value="${k}"><b>${v.nome}</b><small>${v.desc}</small></label>`).join('')}
+        </div>
+      </div>
       ${range('rounds', 'Rodadas', 3, 10, 1, '')}
       ${range('memo', 'Tempo para memorizar', 3, 15, 1, ' s')}
       ${range('draw', 'Tempo para desenhar', 30, 180, 10, ' s')}
@@ -359,6 +376,7 @@ function buildConfig() {
   const send = () => {
     const s = {
       mode: $('input[name=modo]:checked', box)?.value,
+      variant: $('input[name=variante]:checked', box)?.value,
       themes: $$('.tema-chip input:checked', box).map((i) => i.value),
     };
     for (const r of $$('input[type=range]', box)) s[r.dataset.k] = Number(r.value);
@@ -395,6 +413,8 @@ function renderLobby() {
   const s = st.settings;
   const radio = $(`input[name=modo][value="${s.mode}"]`, box);
   if (radio && document.activeElement?.name !== 'modo') radio.checked = true;
+  const vr = $(`input[name=variante][value="${s.variant || 'classico'}"]`, box);
+  if (vr && document.activeElement?.name !== 'variante') vr.checked = true;
   for (const r of $$('input[type=range]', box)) {
     if (document.activeElement !== r) r.value = s[r.dataset.k];
     $(`output[data-v="${r.dataset.k}"]`, box).textContent = r.value + r.dataset.suf;
@@ -425,7 +445,9 @@ $('#bt-copiar').addEventListener('click', async () => {
 function renderGame() {
   const st = S.st;
   board.setRound(st.round, st.strips);
+  board.setVariant(st.variant);
   board.setPhase(st.phase);
+  applyInkOnly();
   const key = `${st.round}:${st.phase}`;
   if (key !== S.phaseKey) {
     S.phaseKey = key;
@@ -439,7 +461,8 @@ function renderGame() {
   const treino = st.settings.ghost > 0 ? ' · modo treino' : '';
   $('#tema-info').textContent = (st.settings.mode === 'aleatorio'
     ? `Tema: ${THEMES[st.theme] || '…'}`
-    : st.chooserId ? `Foto de ${nameOf(st.chooserId)}` : 'Modo Escolha') + treino;
+    : st.chooserId ? `Foto de ${nameOf(st.chooserId)}` : 'Modo Escolha') + treino +
+    (st.variant && st.variant !== 'classico' ? ` · ${VARIANTS[st.variant]?.nome || ''}` : '');
 
   // estojo: travado fora da fase de desenho
   const chooser = st.phase === 'escolha' && st.chooserId === S.me;
@@ -516,6 +539,7 @@ function enterPhase(phase) {
     $('#foto-ajustes').hidden = true;
     $('#foto-status').textContent = '';
     buildRoulette(fase);
+    showVariantCard(fase);
   } else if (phase === 'escolha') {
     if (st.chooserId !== S.me) {
       fase.innerHTML = `<div class="sobre-centro"><div class="escolhendo">${esc(nameOf(st.chooserId))} está escolhendo a foto…</div></div>`;
@@ -528,6 +552,9 @@ function enterPhase(phase) {
       <div class="faixa-aviso-topo"><span>Só olha agora. Desenha quando a foto sumir.</span>
         <button class="bt bt-pequeno clicavel" id="bt-trocar-foto" type="button">Trocar foto</button></div>
       <div class="contagem" id="contagem" aria-live="assertive"></div>`;
+    if (st.variant && st.variant !== 'classico') {
+      fase.insertAdjacentHTML('beforeend', `<div class="modo-lembrete"><b>${esc(VARIANTS[st.variant]?.nome || '')}</b> ${esc(VARIANTS[st.variant]?.desc || '')}</div>`);
+    }
     $('#bt-trocar-foto').addEventListener('click', () => socket.emit('foto:trocar'));
   } else if (phase === 'desenho') {
     const mine = myStrip();
@@ -620,6 +647,35 @@ function updatePhaseOverlay() {
     if (bt) { bt.disabled = true; bt.textContent = 'Trocando foto…'; }
   }
   if (st.phase === 'escolha' && st.chooserId === S.me && S.preview) $('[data-dica-escolha]')?.remove();
+}
+
+function showVariantCard(fase) {
+  const v = VARIANTS[S.st.variant];
+  if (!v || S.st.variant === 'classico') return;
+  setTimeout(() => {
+    if (S.st?.phase !== 'sorteio') return;
+    fase.insertAdjacentHTML('beforeend', `<div class="cartao-modo entra"><span>Modo da rodada</span><b>${esc(v.nome)}</b><small>${esc(v.desc)}</small></div>`);
+    sfx.carimbo();
+  }, 600);
+}
+
+/** Uma tinta só: a paleta vira a tinta do jogador + preto e branco. */
+let inkOnlyOn = false;
+function applyInkOnly() {
+  const on = S.st?.variant === 'uma-cor' && ['desenho', 'memorizacao'].includes(S.st.phase) && !!myStrip();
+  $('#estojo').classList.toggle('uma-cor', on);
+  if (on) {
+    const mine = INK_HEX[player(S.me)?.ink] || '#000000';
+    for (const b of $$('#paleta-rapida button')) b.hidden = !['#000000', '#FFFFFF', mine].includes(b.dataset.cor);
+    if (!inkOnlyOn) {
+      tools.secondary = '#000000';
+      setPrimary(mine, 1);
+      if (tools.tool === 'contagotas') $('.ferramenta[data-ferramenta=pincel]')?.click();
+    }
+  } else if (inkOnlyOn) {
+    for (const b of $$('#paleta-rapida button')) b.hidden = false;
+  }
+  inkOnlyOn = on;
 }
 
 function buildRoulette(fase) {
@@ -946,7 +1002,7 @@ $('#paleta-rapida').innerHTML = QUICK.map((h) => `<button style="background:${h}
 for (const pal of ['#paleta-rapida', '#paleta-recentes']) {
   $(pal).addEventListener('click', (e) => { const c = e.target.dataset?.cor; if (c) setPrimary(c, 1); });
 }
-$('#cor-primaria').addEventListener('click', () => { picker.set(tools.primary, tools.primaryA); $('#dlg-cor').showModal(); });
+$('#cor-primaria').addEventListener('click', () => { if (inkOnlyOn) return toast('Neste modo é só a sua tinta, preto e branco.'); picker.set(tools.primary, tools.primaryA); $('#dlg-cor').showModal(); });
 $('#cor-secundaria').addEventListener('click', swapColors);
 $('#bt-trocar-cor').addEventListener('click', swapColors);
 $('#bt-fechar-cor').addEventListener('click', () => $('#dlg-cor').close());

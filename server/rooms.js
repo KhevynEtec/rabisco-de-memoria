@@ -7,6 +7,9 @@ import { randomPhoto, searchPhoto, fetchImage, sniffMime, MAX_BYTES, THEME_KEYS 
 const W = 1600;
 const H = 1000;
 const INKS = ['rosa', 'azul', 'amarelo', 'verde'];
+const INK_HEX = { rosa: '#FF48B0', azul: '#0078BF', amarelo: '#FFE800', verde: '#00A95C' };
+// Modos de jogo (a regra extra de cada rodada). 'surpresa' sorteia um por rodada.
+export const VARIANTS = ['classico', 'cego', 'lanterna', 'espelho', 'escondido', 'uma-cor', 'relampago', 'quebra-cabeca'];
 const MAX_PLAYERS = 4;
 const MS = { sorteio: 2800, escolha: 30000, revelacao: 9000, votacao: 25000, resultado: 4500 };
 const GRACE_MS = 30000;
@@ -113,7 +116,8 @@ class Room {
     this.channel = 'sala:' + code;
     this.players = [];
     this.hostId = null;
-    this.settings = { mode: 'escolha', rounds: 5, memo: 7, draw: 90, ghost: 0, themes: [...THEME_KEYS] };
+    this.settings = { mode: 'escolha', variant: 'classico', rounds: 5, memo: 7, draw: 90, ghost: 0, themes: [...THEME_KEYS] };
+    this.lastVariant = null;
     this.phase = 'lobby';
     this.round = 0;
     this.phaseStart = 0;
@@ -132,6 +136,7 @@ class Room {
     this.preview = null;
     this.chooserId = null;
     this.theme = null;
+    this.variant = 'classico';
     this.votes = new Map();
     this.swaps = 0;
     this.loading = false;
@@ -239,6 +244,7 @@ class Room {
       strips: this.strips,
       chooserId: this.chooserId,
       theme: this.theme,
+      variant: this.variant,
       loading: this.loading,
       credit: revealed && this.photo ? this.photo.credit : null,
       voted: [...this.votes.keys()],
@@ -267,6 +273,7 @@ class Room {
     const themes = Array.isArray(s.themes) ? s.themes.filter((t) => THEME_KEYS.includes(t)) : cur.themes;
     this.settings = {
       mode: s.mode === 'aleatorio' ? 'aleatorio' : s.mode === 'escolha' ? 'escolha' : cur.mode,
+      variant: [...VARIANTS, 'surpresa'].includes(s.variant) ? s.variant : cur.variant,
       rounds: clampInt(s.rounds ?? cur.rounds, 3, 10, 5),
       memo: clampInt(s.memo ?? cur.memo, 3, 15, 7),
       draw: clampInt(s.draw ?? cur.draw, 30, 180, 90),
@@ -275,6 +282,17 @@ class Room {
     };
     this.broadcast();
   }
+
+  pickVariant() {
+    const v = this.settings.variant;
+    if (v !== 'surpresa') return v;
+    const pool = VARIANTS.filter((x) => x !== 'classico' && x !== this.lastVariant);
+    this.lastVariant = pool[crypto.randomInt(pool.length)];
+    return this.lastVariant;
+  }
+
+  memoMs() { return this.variant === 'relampago' ? 2000 : this.settings.memo * 1000; }
+  drawMs() { return this.variant === 'relampago' ? Math.min(30, this.settings.draw) * 1000 : this.settings.draw * 1000; }
 
   start(player) {
     if (player.id !== this.hostId || this.phase !== 'lobby') return;
@@ -331,6 +349,7 @@ class Room {
     this.round++;
     // Áreas de tamanho idêntico, uma por jogador conectado (ordem de entrada).
     this.strips = layoutAreas(players.length).map((a, i) => ({ pid: players[i].id, ...a }));
+    this.variant = this.pickVariant();
     for (const s of this.strips) this.models.set(s.pid, createModel());
 
     if (this.settings.mode === 'escolha') {
@@ -432,7 +451,7 @@ class Room {
     this.loading = false;
     this.usedPhotos.add(img.key);
     this.photo = { buf: img.buf, mime: img.mime, credit: img.credit, placement, token: rid() };
-    this.setPhase('memorizacao', this.settings.memo * 1000);
+    this.setPhase('memorizacao', this.memoMs());
     this.io.to(this.channel).emit('foto:mostrar', this.photoMessage());
   }
 
@@ -457,7 +476,7 @@ class Room {
     const ghost = this.settings.ghost > 0;
     // Com fantasma em 0% a foto deixa de existir para os clientes durante o desenho.
     this.photo.token = ghost ? rid() : null;
-    this.setPhase('desenho', this.settings.draw * 1000);
+    this.setPhase('desenho', this.drawMs());
     if (ghost) this.io.to(this.channel).emit('foto:mostrar', this.photoMessage());
     else this.io.to(this.channel).emit('foto:esconder');
   }
@@ -515,7 +534,9 @@ class Room {
     for (const m of msgs.slice(0, 300)) {
       if (!m || typeof m !== 'object') { bad = true; continue; }
       if ((m.k === 'p' || m.k === 'e') && this.rejected.has(m.sid)) continue;
-      const clean = validateMsg(m, strip);
+      let clean = validateMsg(m, strip);
+      if (clean && this.variant === 'uma-cor' && clean.color &&
+        !['#000000', '#FFFFFF', INK_HEX[player.ink]].includes(clean.color.toUpperCase())) clean = null;
       if (!clean || (clean.pts && countPoints(model) + clean.pts.length > MAX_POINTS_PER_STRIP)) {
         bad = true;
         if (m.k === 's' && typeof m.sid === 'string') this.rejected.add(m.sid);
@@ -603,8 +624,18 @@ class Room {
   }
 }
 
-/** 3 jogadores: pirâmide de três caixas iguais. Outros: faixas verticais de mesma largura. */
+/** 3 jogadores: pirâmide de três caixas iguais. 4: quadrado 2x2. 2: duas faixas verticais. */
 export function layoutAreas(n) {
+  if (n === 4) {
+    const w = W / 2;
+    const h = H / 2;
+    return [
+      { x: 0, y: 0, w, h },
+      { x: w, y: 0, w, h },
+      { x: 0, y: h, w, h },
+      { x: w, y: h, w, h },
+    ];
+  }
   if (n === 3) {
     const w = 640;
     const h = H / 2;
