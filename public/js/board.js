@@ -164,6 +164,9 @@ export class Board {
     this.dim = false;
     this.curtain = 0.5;
     this.curtainAnim = null;
+    this.compare = 'sobrepor'; // 'sobrepor' (foto transparente por cima) | 'cortina'
+    this.overlayAlpha = 0.3;
+    this.overlayT0 = 0;
     this.cursors = new Map();
     this.hover = null;
     this.stroke = null;
@@ -184,6 +187,7 @@ export class Board {
   animating() {
     if (this.photoMode === 'memo') return true;
     if (this.curtainAnim) return true;
+    if (this.photoMode === 'reveal' && performance.now() - this.overlayT0 < 1600) return true;
     for (const l of this.layers.values()) if (l.hasActive()) return true;
     return this.cursors.size > 0 && this.phase === 'desenho';
   }
@@ -274,7 +278,10 @@ export class Board {
       this.memoT0 = performance.now();
       this.memoEnd = opts.endsAtLocal || 0;
     }
-    if (mode === 'reveal' && opts.sweep) this.sweepCurtain();
+    if (mode === 'reveal' && opts.sweep) {
+      this.overlayT0 = reduceMotion() ? 0 : performance.now();
+      if (this.compare === 'cortina') this.sweepCurtain();
+    }
     this.dirty = true;
   }
 
@@ -346,7 +353,10 @@ export class Board {
       for (const l of this.layers.values()) l.draw(c);
     }
 
-    if (this.photoMode === 'reveal' && this.photo && showLayers && p !== 'desenho') this.renderCurtain(c, now);
+    if (this.photoMode === 'reveal' && this.photo && showLayers && p !== 'desenho') {
+      if (this.compare === 'cortina') this.renderCurtain(c, now);
+      else this.renderOverlay(c, now);
+    }
 
     if (['sorteio', 'escolha', 'memorizacao', 'desenho'].includes(p)) this.renderDividers(c);
     if (p === 'desenho') this.renderCursors(c, now);
@@ -377,6 +387,27 @@ export class Board {
       c.restore();
     }
     if (photoIn > 0) drawPlaced(c, this.photo, this.placement, photoIn * fade * dimmed);
+  }
+
+  renderOverlay(c, now) {
+    // A foto entra nítida por um instante e assenta na transparência escolhida.
+    const t = (now - this.overlayT0) / 1600;
+    let a = this.overlayAlpha;
+    if (t < 1) a = t < 0.35 ? 1 : 1 - (1 - this.overlayAlpha) * Math.min(1, (t - 0.35) / 0.65);
+    drawPlaced(c, this.photo, this.placement, a);
+  }
+
+  setCompare(mode) {
+    this.compare = mode === 'cortina' ? 'cortina' : 'sobrepor';
+    this.curtainAnim = null;
+    this.overlayT0 = 0;
+    this.dirty = true;
+  }
+
+  setOverlayAlpha(a) {
+    this.overlayAlpha = Math.max(0, Math.min(1, a));
+    this.overlayT0 = 0;
+    this.dirty = true;
   }
 
   renderCurtain(c, now) {
@@ -518,7 +549,7 @@ export class Board {
         return;
       }
       // cortina da revelação
-      if (this.photoMode === 'reveal' && ['revelacao', 'votacao', 'resultado'].includes(this.phase)) {
+      if (this.compare === 'cortina' && this.photoMode === 'reveal' && ['revelacao', 'votacao', 'resultado'].includes(this.phase)) {
         this.curtainAnim = null;
         this.dragCurtain = true;
         this.curtain = Math.max(0, Math.min(1, pt.x / W));
@@ -652,7 +683,7 @@ export class Board {
     let cur = 'default';
     if (p === 'memorizacao') cur = CURSOR_OLHO;
     else if (p === 'escolha' && this.photoMode === 'preview' && this.hooks.isChooser()) cur = this.dragPhoto ? 'grabbing' : 'grab';
-    else if (this.photoMode === 'reveal' && ['revelacao', 'votacao', 'resultado'].includes(p)) cur = 'ew-resize';
+    else if (this.compare === 'cortina' && this.photoMode === 'reveal' && ['revelacao', 'votacao', 'resultado'].includes(p)) cur = 'ew-resize';
     else if (p === 'desenho') {
       const s = this.stripAt(pt.x);
       const mine = s && s.pid === this.hooks.myId();

@@ -520,7 +520,8 @@ function enterPhase(phase) {
     sfx.carimbo();
     if (mine) setTimeout(sfx.valendo, 120);
   } else if (phase === 'revelacao') {
-    fase.innerHTML = `<span class="cortina-rotulo" style="left:10px">Foto</span><span class="cortina-rotulo" style="right:10px">Desenho</span><span class="credito" data-credito></span>`;
+    fase.innerHTML = `<span class="cortina-rotulo" style="left:10px;top:62px">Foto</span><span class="cortina-rotulo" style="right:10px;top:62px">Desenho</span><span class="credito" data-credito></span>`;
+    addCompareControls(fase);
   } else if (phase === 'votacao') {
     fase.innerHTML = `<span class="credito" data-credito></span><div class="votos-colunas">${st.strips.map((s) => {
       const mine = s.pid === S.me;
@@ -540,6 +541,7 @@ function enterPhase(phase) {
         if (S.vote.fiel || S.vote.engracada) socket.emit('voto:enviar', S.vote);
       });
     }
+    addCompareControls(fase);
   } else if (phase === 'resultado') {
     const t = st.tally || {};
     fase.innerHTML = `<div class="votos-colunas">${st.strips.map((s) => {
@@ -550,7 +552,42 @@ function enterPhase(phase) {
       </div>`;
     }).join('')}</div>`;
     st.strips.forEach((_, i) => setTimeout(sfx.carimbo, 120 + i * 220));
+    addCompareControls(fase);
   }
+}
+
+// Comparação: foto transparente por cima do desenho (padrão) ou cortina deslizante.
+const cmp = {
+  mode: localStorage.getItem('rabisco:comparar') || 'sobrepor',
+  transp: Number(localStorage.getItem('rabisco:transparencia') || 70),
+};
+function applyCompare() {
+  board.setCompare(cmp.mode);
+  board.setOverlayAlpha(1 - cmp.transp / 100);
+  localStorage.setItem('rabisco:comparar', cmp.mode);
+  localStorage.setItem('rabisco:transparencia', String(cmp.transp));
+  for (const b of $$('[data-comparar]')) b.setAttribute('aria-pressed', String(b.dataset.comparar === cmp.mode));
+  for (const l of $$('.cortina-rotulo')) l.hidden = cmp.mode !== 'cortina';
+  const aj = $('.comparar-transp');
+  if (aj) {
+    aj.hidden = cmp.mode !== 'sobrepor';
+    $('output', aj).textContent = cmp.transp + '%';
+  }
+}
+function addCompareControls(fase) {
+  const box = document.createElement('div');
+  box.className = 'comparar clicavel';
+  box.setAttribute('role', 'group');
+  box.setAttribute('aria-label', 'Como comparar com a foto');
+  box.innerHTML = `
+    <button class="bt bt-pequeno" type="button" data-comparar="sobrepor">Sobrepor</button>
+    <button class="bt bt-pequeno" type="button" data-comparar="cortina">Cortina</button>
+    <label class="comparar-transp">Transparência da foto <output></output>
+      <input type="range" min="0" max="95" step="5" value="${cmp.transp}"></label>`;
+  fase.append(box);
+  for (const b of $$('[data-comparar]', box)) b.addEventListener('click', () => { cmp.mode = b.dataset.comparar; applyCompare(); });
+  $('input', box).addEventListener('input', (e) => { cmp.transp = Number(e.target.value); applyCompare(); });
+  applyCompare();
 }
 
 function updatePhaseOverlay() {
