@@ -68,7 +68,8 @@ const player = (id) => S.st?.players.find((p) => p.id === id);
 const nameOf = (id) => player(id)?.name || 'Alguém';
 const isHost = () => S.st && S.st.hostId === S.me;
 const myStrip = () => S.st?.strips.find((s) => s.pid === S.me);
-const canDraw = () => S.st?.phase === 'desenho' && !!myStrip() && serverNow() < S.st.phaseEnd;
+const isReady = () => (S.st?.ready || []).includes(S.me);
+const canDraw = () => S.st?.phase === 'desenho' && !!myStrip() && serverNow() < S.st.phaseEnd && !isReady();
 
 // ---------- perfil e sessão ----------
 const perfil = JSON.parse(localStorage.getItem('rabisco:perfil') || '{}');
@@ -365,6 +366,8 @@ function buildConfig() {
       ${range('rounds', 'Rodadas', 3, 10, 1, '')}
       ${range('memo', 'Tempo para memorizar', 3, 15, 1, ' s')}
       ${range('draw', 'Tempo para desenhar', 30, 180, 10, ' s')}
+      <label class="ficha ficha-semtempo"><input type="checkbox" data-semtempo>
+        <span><b>Sem tempo</b><small>O desenho só termina quando todo mundo apertar <i>Pronto</i>.</small></span></label>
       ${range('ghost', 'Fantasma da foto no desenho', 0, 20, 1, '%')}
       <div class="ficha ficha-temas">
         <span class="rotulo">Temas do modo Aleatório</span>
@@ -377,6 +380,7 @@ function buildConfig() {
     const s = {
       mode: $('input[name=modo]:checked', box)?.value,
       variant: $('input[name=variante]:checked', box)?.value,
+      untimed: $('[data-semtempo]', box).checked,
       themes: $$('.tema-chip input:checked', box).map((i) => i.value),
     };
     for (const r of $$('input[type=range]', box)) s[r.dataset.k] = Number(r.value);
@@ -420,6 +424,8 @@ function renderLobby() {
     $(`output[data-v="${r.dataset.k}"]`, box).textContent = r.value + r.dataset.suf;
   }
   $('[data-treino]', box).hidden = s.ghost === 0;
+  $('[data-semtempo]', box).checked = !!s.untimed;
+  $('.ficha-draw', box).classList.toggle('apagada', !!s.untimed);
   for (const c of $$('.tema-chip input', box)) c.checked = s.themes.includes(c.value);
   $('.ficha-temas', box).hidden = s.mode !== 'aleatorio';
 
@@ -463,6 +469,19 @@ function renderGame() {
     ? `Tema: ${THEMES[st.theme] || '…'}`
     : st.chooserId ? `Foto de ${nameOf(st.chooserId)}` : 'Modo Escolha') + treino +
     (st.variant && st.variant !== 'classico' ? ` · ${VARIANTS[st.variant]?.nome || ''}` : '');
+
+  // botão Pronto e quantos já terminaram
+  if (st.phase === 'desenho') {
+    const total = st.strips.filter((s) => player(s.pid)?.connected).length;
+    const n = (st.ready || []).length;
+    const bp = $('#bt-pronto');
+    if (bp) {
+      bp.textContent = isReady() ? 'Voltar a desenhar' : 'Pronto ✓';
+      bp.classList.toggle('ativo', isReady());
+    }
+    const pi = $('#prontos-info');
+    if (pi) pi.textContent = `${n} de ${total} prontos${isReady() && n < total ? ' · esperando os outros' : ''}`;
+  }
 
   // estojo: travado fora da fase de desenho
   const chooser = st.phase === 'escolha' && st.chooserId === S.me;
@@ -558,7 +577,14 @@ function enterPhase(phase) {
     $('#bt-trocar-foto').addEventListener('click', () => socket.emit('foto:trocar'));
   } else if (phase === 'desenho') {
     const mine = myStrip();
-    fase.innerHTML = `<div class="sobre-centro"><div class="carimbo entra" id="carimbo-valendo">${mine ? 'Desenha!' : 'Assistindo'}</div></div>`;
+    fase.innerHTML = `<div class="sobre-centro"><div class="carimbo entra" id="carimbo-valendo">${mine ? 'Desenha!' : 'Assistindo'}</div></div>
+      <div class="pronto-caixa">${mine ? '<button class="bt clicavel" id="bt-pronto" type="button">Pronto ✓</button>' : ''}<span id="prontos-info"></span></div>`;
+    $('#bt-pronto')?.addEventListener('click', () => {
+      const on = !isReady();
+      if (on) board.endStroke?.();
+      socket.emit('desenho:pronto', on);
+      sfx.carimbo();
+    });
     setTimeout(() => $('#carimbo-valendo')?.remove(), 1100);
     sfx.carimbo();
     if (mine) setTimeout(sfx.valendo, 120);
@@ -729,13 +755,14 @@ function tick() {
   if (st && st.phase !== 'lobby' && st.phase !== 'galeria') {
     const total = st.phaseEnd - st.phaseStart;
     const left = Math.max(0, st.phaseEnd - serverNow());
-    const k = total > 0 && st.phaseEnd ? left / total : 0;
+    const semTempo = st.untimed && st.phase === 'desenho';
+    const k = semTempo ? 1 : total > 0 && st.phaseEnd ? left / total : 0;
     const fill = $('#tira-fill');
     fill.style.transform = `scaleX(${k})`;
-    fill.classList.toggle('alerta', st.phase === 'desenho' && left < 10000);
+    fill.classList.toggle('alerta', st.phase === 'desenho' && left < 10000 && !semTempo);
     const sec = Math.ceil(left / 1000);
     const secKey = `${st.round}:${st.phase}:${sec}`;
-    if (st.phaseEnd && !st.loading && S.lastSecKey !== secKey) {
+    if (st.phaseEnd && !st.loading && !semTempo && S.lastSecKey !== secKey) {
       // a cada segundo novo: bipes da contagem regressiva
       if (S.lastSecKey?.startsWith(`${st.round}:${st.phase}:`)) {
         if (st.phase === 'memorizacao' && sec <= 3 && sec > 0) sfx.bipe(sec === 1);
@@ -748,6 +775,11 @@ function tick() {
     }
     let txt = PHASE_TEXT[st.phase] || '';
     if (st.loading) txt = 'Buscando foto…';
+    else if (semTempo) {
+      const n = (st.ready || []).length;
+      const total = st.strips.filter((s) => player(s.pid)?.connected).length;
+      txt = `Sem tempo · ${n} de ${total} prontos`;
+    }
     else if (st.phaseEnd && ['escolha', 'memorizacao', 'desenho', 'votacao'].includes(st.phase)) {
       const mm = Math.floor(sec / 60);
       const ss = String(sec % 60).padStart(2, '0');

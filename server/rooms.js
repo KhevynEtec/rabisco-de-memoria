@@ -99,6 +99,7 @@ export class RoomManager {
     withRoom('cursor', (room, player, pos) => room.onCursor(player, socket, pos));
     withRoom('voto:enviar', (room, player, vote) => room.onVote(player, vote));
     withRoom('aba:trocou', (room, player) => room.onTabSwitch(player));
+    withRoom('desenho:pronto', (room, player, on) => room.onReady(player, on === true));
 
     socket.on('disconnect', () => {
       const room = socket.data.room;
@@ -116,7 +117,7 @@ class Room {
     this.channel = 'sala:' + code;
     this.players = [];
     this.hostId = null;
-    this.settings = { mode: 'escolha', variant: 'classico', rounds: 5, memo: 7, draw: 90, ghost: 0, themes: [...THEME_KEYS] };
+    this.settings = { mode: 'escolha', variant: 'classico', rounds: 5, memo: 7, draw: 90, untimed: false, ghost: 0, themes: [...THEME_KEYS] };
     this.lastVariant = null;
     this.phase = 'lobby';
     this.round = 0;
@@ -137,6 +138,7 @@ class Room {
     this.chooserId = null;
     this.theme = null;
     this.variant = 'classico';
+    this.ready = new Set(); // quem já apertou "Pronto" no desenho
     this.votes = new Map();
     this.swaps = 0;
     this.loading = false;
@@ -197,6 +199,7 @@ class Room {
     this.broadcast();
     if (this.phase === 'escolha' && this.chooserId === player.id) this.autoPhoto();
     this.checkVotesDone();
+    this.checkReadyDone();
     player.graceTimer = setTimeout(() => this.removePlayer(player), GRACE_MS);
   }
 
@@ -214,6 +217,7 @@ class Room {
     }
     if (this.phase === 'escolha' && this.chooserId === player.id) this.autoPhoto();
     this.checkVotesDone();
+    this.checkReadyDone();
     this.broadcast();
   }
 
@@ -245,6 +249,8 @@ class Room {
       chooserId: this.chooserId,
       theme: this.theme,
       variant: this.variant,
+      untimed: this.isUntimed(),
+      ready: [...this.ready],
       loading: this.loading,
       credit: revealed && this.photo ? this.photo.credit : null,
       voted: [...this.votes.keys()],
@@ -277,6 +283,7 @@ class Room {
       rounds: clampInt(s.rounds ?? cur.rounds, 3, 10, 5),
       memo: clampInt(s.memo ?? cur.memo, 3, 15, 7),
       draw: clampInt(s.draw ?? cur.draw, 30, 180, 90),
+      untimed: typeof s.untimed === 'boolean' ? s.untimed : cur.untimed,
       ghost: clampInt(s.ghost ?? cur.ghost, 0, 20, 0),
       themes: themes.length ? [...new Set(themes)] : cur.themes,
     };
@@ -292,7 +299,27 @@ class Room {
   }
 
   memoMs() { return this.variant === 'relampago' ? 2000 : this.settings.memo * 1000; }
-  drawMs() { return this.variant === 'relampago' ? Math.min(30, this.settings.draw) * 1000 : this.settings.draw * 1000; }
+  /** Sem tempo: o desenho só acaba quando todos apertam Pronto (o Relâmpago continua com tempo). */
+  isUntimed() { return this.settings.untimed && this.variant !== 'relampago'; }
+  drawMs() {
+    if (this.variant === 'relampago') return Math.min(30, this.settings.draw) * 1000;
+    if (this.isUntimed()) return 30 * 60 * 1000; // limite de segurança para salas esquecidas
+    return this.settings.draw * 1000;
+  }
+
+  onReady(player, on) {
+    if (this.phase !== 'desenho' || !this.strips.some((s) => s.pid === player.id)) return;
+    if (on) this.ready.add(player.id);
+    else this.ready.delete(player.id);
+    this.broadcast();
+    this.checkReadyDone();
+  }
+
+  checkReadyDone() {
+    if (this.phase !== 'desenho') return;
+    const drawers = this.strips.map((s) => this.players.find((p) => p.id === s.pid)).filter((p) => p?.connected);
+    if (drawers.length && drawers.every((p) => this.ready.has(p.id))) this.startReveal();
+  }
 
   start(player) {
     if (player.id !== this.hostId || this.phase !== 'lobby') return;

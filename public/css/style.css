@@ -461,3 +461,14 @@ fieldset:disabled .variante-chip { cursor: default; }
   background: var(--papel); border: 2px solid #000; padding: 6px 14px; font-size: 14px; text-align: center;
 }
 #estojo.uma-cor [data-ferramenta=contagotas], #estojo.uma-cor #paleta-recentes { display: none; }
+
+/* sem tempo / botão Pronto */
+.ficha-semtempo { display: flex; gap: 10px; align-items: flex-start; cursor: pointer; }
+.ficha-semtempo input { width: 22px; height: 22px; margin-top: 2px; accent-color: #000; }
+.ficha-semtempo span { display: flex; flex-direction: column; gap: 2px; }
+.ficha-semtempo small { font-size: 12px; opacity: .8; }
+.ficha.apagada { opacity: .45; }
+.pronto-caixa { position: absolute; right: 12px; bottom: 12px; display: flex; align-items: center; gap: 10px; }
+.pronto-caixa span { background: var(--papel); border: 2px solid #000; padding: 4px 10px; font-size: 13px; font-weight: 700; }
+#bt-pronto { background: var(--verde); color: #000; font-size: 16px; padding: 8px 18px; box-shadow: 4px 4px 0 #000; }
+#bt-pronto.ativo { background: var(--papel); }
